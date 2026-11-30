@@ -41,10 +41,11 @@ export interface Destination {
 
 export const DESTINATIONS: Destination[] = [
   { to: '/', label: 'Today', hint: 'Today', keywords: 'home dashboard today call readiness sleep hrv', icon: Sunrise },
-  { to: '/season', label: 'Season', hint: 'Weeks, plan and forecast', keywords: 'timeline calendar journal weeks review plan forecast race taper fitness form pmc ctl atl tsb', icon: CalendarRange },
+  { to: '/season', label: 'Season', hint: 'Weeks, TrainerRoad’s plan, race day', keywords: 'timeline calendar journal weeks review plan forecast race taper fitness form pmc ctl atl tsb trainerroad', icon: CalendarRange },
   { to: '/season/year', label: 'The year', hint: 'Season', keywords: 'volume trends heatmap year over year polarization load calendar', icon: CalendarRange },
   { to: '/season/workouts', label: 'Workout builder', hint: 'Season', keywords: 'workouts library intervals structured zwo erg export builder', icon: CalendarRange },
   { to: '/performance', label: 'Performance', hint: 'Power, thresholds, records', keywords: 'power ftp w/kg', icon: Gauge },
+  { to: '/performance/fitness', label: 'Fitness, day by day', hint: 'Performance', keywords: 'fitness model ftp trend daily what each ride added training effect machine learning forecast', icon: Gauge },
   { to: '/performance/power', label: 'Power curve', hint: 'Performance', keywords: 'mean max curve cp w prime durability profile model', icon: Gauge },
   { to: '/performance/thresholds', label: 'Thresholds', hint: 'Performance', keywords: 'ftp lthr css pace max hr critical power estimates history', icon: Gauge },
   { to: '/performance/endurance', label: 'Aerobic fitness', hint: 'Performance', keywords: 'aerobic decoupling efficiency heart rate endurance durability', icon: Gauge },

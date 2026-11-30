@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, Copy, Download, Plus, Repeat, Save, Trash2, CalendarPlus, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Download, Plus, Repeat, Save, Trash2, TrendingUp } from 'lucide-react';
 import type { PlannedWorkout, Sport, TargetType, Thresholds, WorkoutBlock, WorkoutIntent, WorkoutStep, WorkoutStructure, WorkoutTemplate } from '../../shared/types';
 import { describe, step as mkStep, uid, workoutMetrics } from '../../shared/analytics/workout';
 import { POWER_ZONES } from '../../shared/analytics/zones';
 import { http, useAction, useApi } from '../lib/api';
 import { useTokens, alpha } from '../lib/theme';
-import { fmtDate, fmtDuration, fmtNum, fmtPace, iso, SPORT_LABEL } from '../lib/format';
+import { fmtDuration, fmtNum, fmtPace, SPORT_LABEL } from '../lib/format';
 import { exportWorkout } from '../lib/download';
-import { Button, Card, Field, Input, PageHeader, Select, SportIcon, Stat, Modal } from '../components/ui';
+import { Button, Card, Field, Input, PageHeader, Select, SportIcon, Stat } from '../components/ui';
 import { MiniProfile, WorkoutProfile } from '../components/charts';
 
 const INTENTS: { value: WorkoutIntent; label: string }[] = [
@@ -132,7 +132,6 @@ const EMPTY: Draft = {
 
 export function Workouts() {
   const t = useTokens();
-  const nav = useNavigate();
   const [params] = useSearchParams();
   const templates = useApi<WorkoutTemplate[]>('/templates');
   const th = useApi<{ current: Thresholds }>('/thresholds');
@@ -141,8 +140,6 @@ export function Workouts() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filter, setFilter] = useState<Sport | ''>('');
   const [search, setSearch] = useState('');
-  const [scheduling, setScheduling] = useState(false);
-  const [schedDate, setSchedDate] = useState(iso(new Date()));
   const [highlight, setHighlight] = useState<string | null>(null);
   // what was last loaded or saved: anything else is an edit you'd lose by switching workouts
   const [baseline, setBaseline] = useState(() => snap(EMPTY));
@@ -189,14 +186,6 @@ export function Workouts() {
     },
   );
   const del = useAction(() => http(`/templates/${draft.id}`, { method: 'DELETE' }), { onSuccess: () => (setDraft(EMPTY), setBaseline(snap(EMPTY))), success: 'Workout deleted' });
-  const schedule = useAction(() => http('/planned', { method: 'POST', json: { date: schedDate, sport: draft.sport, title: draft.name, description: draft.description, structure: draft.structure } }), {
-    onSuccess: () => {
-      setScheduling(false);
-      nav(`/season?week=${schedDate}`);
-    },
-    success: () => `Scheduled “${draft.name}” for ${fmtDate(schedDate, 'EEE d MMM')}`,
-  });
-
   const list = (templates.data ?? []).filter((w) => (!filter || w.sport === filter) && (w.name.toLowerCase().includes(search.toLowerCase()) || w.category.toLowerCase().includes(search.toLowerCase())));
   const groups = list.reduce<Record<string, WorkoutTemplate[]>>((a, w) => ((a[w.category] ??= []).push(w), a), {});
   const unitLabel = draft.structure.target === 'power' ? '% FTP' : draft.structure.target === 'pace' ? '% threshold pace' : '% LTHR';
@@ -210,15 +199,12 @@ export function Workouts() {
           </Link>
         }
         title="Workout builder"
-        subtitle={draft.plannedId ? 'Editing a planned workout' : 'Design structured workouts, save them to your library, schedule and export to Zwift / TrainerRoad / Wahoo'}
+        subtitle={draft.plannedId ? 'Editing a planned workout' : 'Design structured workouts, keep them in your library and export them to TrainerRoad, Zwift or Wahoo'}
         actions={
           <>
             {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => load({ ...EMPTY, structure: JSON.parse(JSON.stringify(EMPTY.structure)) })}>
               New
-            </Button>
-            <Button icon={<CalendarPlus className="h-4 w-4" />} onClick={() => setScheduling(true)}>
-              Schedule
             </Button>
             <Button variant="primary" icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate(undefined)}>
               {draft.plannedId ? 'Save planned workout' : draft.id && !draft.builtin ? 'Save' : 'Save to library'}
@@ -422,24 +408,6 @@ export function Workouts() {
           </Card>
         </div>
       </div>
-      <Modal
-        open={scheduling}
-        onClose={() => setScheduling(false)}
-        title="Schedule workout"
-        width={420}
-        footer={
-          <Button variant="primary" loading={schedule.isPending} onClick={() => schedule.mutate(undefined)}>
-            Add to calendar
-          </Button>
-        }
-      >
-        <Field label="Date">
-          <Input type="date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} />
-        </Field>
-        <p className="mt-3 text-xs text-muted">
-          {draft.name} · {fmtDuration(m.duration, { short: true })} · {Math.round(m.tss)} TSS
-        </p>
-      </Modal>
     </div>
   );
 }

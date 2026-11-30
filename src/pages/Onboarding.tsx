@@ -36,7 +36,7 @@ export function Onboarding() {
         <Card title={<span className="flex items-center gap-2"><Upload className="h-4 w-4 text-accent" />Import files</span>} subtitle="Bulk exports welcome">
           <ImportDropzone compact />
         </Card>
-        <Card title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-accent" />Explore with demo data</span>} subtitle="18 months of simulated training: power, HR, GPS, races, a season plan">
+        <Card title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-accent" />Explore with demo data</span>} subtitle="18 months of simulated training: power, heart rate, GPS and races">
           <p className="mb-4 text-xs text-ink-2">A physiologically modelled athlete — FTP tests, periodised blocks, races and upcoming planned workouts. Remove it any time from Settings.</p>
           <Button variant="primary" className="w-full" loading={!!job || demo.isPending} onClick={() => demo.mutate(undefined)}>
             {job ? job.message ?? 'Generating…' : 'Load demo athlete'}

@@ -13,12 +13,14 @@ import { InsightPanel, type ActivityInsights } from '../components/insights';
 import { NightBefore } from '../components/sleep';
 import { TrainerRoadRideStrip, type TrainerRoadRide } from '../components/trainerroad';
 import type { SleepRead } from '../../shared/analytics/sleep';
+import type { RideEffect } from '../lib/forecast';
+import { RideEffectView } from '../components/fitness';
 import { StreamsChart, buildChannels, isPaceSport, type ChannelKey } from './activity/StreamsChart';
 import { ActivityCurveCard, BestEffortsCard, DecouplingCard, DistributionCard, QuadrantCard, SegmentsCard, SelectionStats, ZonesCard, findBest } from './activity/panels';
 import { fmtDate, fmtDistance, fmtDuration, fmtElevation, fmtNum, fmtPace, fmtSpeed, fmtTemp, SPORT_LABEL, TSS_METHOD_LABEL } from '../lib/format';
 import { isTyping, useDocumentTitle } from '../lib/hooks';
 
-type DetailResponse = Detail & { nav: { prev: number | null; next: number | null }; planned: PlannedWorkout | null; sleep: SleepRead | null; trainerRoad: TrainerRoadRide | null };
+type DetailResponse = Detail & { nav: { prev: number | null; next: number | null }; planned: PlannedWorkout | null; sleep: SleepRead | null; trainerRoad: TrainerRoadRide | null; effect: RideEffect | null };
 
 const SMOOTH = [
   { value: 1, label: '1s' },
@@ -247,12 +249,33 @@ export function ActivityDetail() {
       {a.sleep && <NightBefore read={a.sleep} />}
       {a.trainerRoad && <TrainerRoadRideStrip ride={a.trainerRoad} />}
 
-      {/* what it says about fitness: heart-rate evidence and efforts in context */}
-      {insights.data && (insights.data.aerobic || insights.data.efforts.length > 0 || insights.data.session) && (
-        <Card className="mt-4" title={`What this ${a.sport === 'run' ? 'run' : a.sport === 'ride' ? 'ride' : 'session'} says`}>
-          <InsightPanel insights={insights.data} />
-        </Card>
-      )}
+      {/* what it says about fitness, and what it did to it */}
+      {(() => {
+        const says = insights.data && (insights.data.aerobic || insights.data.efforts.length > 0 || insights.data.session);
+        if (!says && !a.effect) return null;
+        return (
+          <div className={`mt-4 grid items-start gap-4 ${says && a.effect ? 'xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]' : ''}`}>
+            {says && (
+              <Card title={`What this ${a.sport === 'run' ? 'run' : a.sport === 'ride' ? 'ride' : 'session'} says`}>
+                <InsightPanel insights={insights.data!} />
+              </Card>
+            )}
+            {a.effect && (
+              <Card
+                title="What it did to your FTP"
+                subtitle="The fitness it added, the fatigue, and how each fades"
+                actions={
+                  <Link to="/performance/fitness" className="text-[12px] text-muted hover:text-ink">
+                    Day by day
+                  </Link>
+                }
+              >
+                <RideEffectView e={a.effect} />
+              </Card>
+            )}
+          </div>
+        );
+      })()}
 
       {a.planned && (
         <div className="mt-4">

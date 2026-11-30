@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { addDays, differenceInCalendarDays, parseISO, startOfWeek } from 'date-fns';
-import { ArrowRight, BatteryCharging, CheckCircle2, Coffee, Flag, Flame, Moon, Plus } from 'lucide-react';
+import { ArrowRight, BatteryCharging, CheckCircle2, Coffee, Flag, Flame, Moon } from 'lucide-react';
 import type { Activity, PlannedWorkout, PmcPoint, Preferences, RaceEvent, Thresholds, WorkoutStep, WorkoutStructure } from '../../shared/types';
 import { FORM_ZONES, formZone } from '../../shared/analytics/pmc';
 import { sleepAdvice, type SleepRead } from '../../shared/analytics/sleep';
@@ -11,16 +11,16 @@ import { alpha, useTokens } from '../lib/theme';
 import { useInspectLink } from '../lib/inspect';
 import { fmtDate, fmtDistance, fmtDuration, fmtNum, iso } from '../lib/format';
 import { activityTitle, sessionBrief, typeColor } from '../lib/session';
-import { ARRIVES, SCENARIO_NAMES, scenarioColor, signed, useForecast } from '../lib/forecast';
+import { signed, useFitness, useForecast, wattsDelta, type FitnessReport } from '../lib/forecast';
 import type { JournalWeek } from '../lib/weeks';
 import { Chart, tipRow, tooltipStyle } from '../components/Chart';
 import { WorkoutProfile, formColor, fmtForm } from '../components/charts';
 import { InsightPanel, type ActivityInsights } from '../components/insights';
 import { NoteList, ReviewHeadline } from '../components/review';
 import { RouteThumb } from '../components/RouteThumb';
-import { AddModal } from '../components/planning';
 import { useStatus } from '../components/Layout';
-import { Card, Skeleton, SportBadge, SportIcon, buttonClass } from '../components/ui';
+import { PlanLine, RaceDayCompact } from '../components/fitness';
+import { Card, Skeleton, SportBadge, SportIcon } from '../components/ui';
 import { Onboarding } from './Onboarding';
 
 interface DashboardData {
@@ -83,13 +83,13 @@ function formCall(tsb: number | null, ctl: number | null, planned: PlannedWorkou
     case 'overload':
       return { title: hard ? 'Think twice about the hard session' : 'Keep it easy', detail: `Form ${Math.round(tsb)}: fatigue is well above your fitness. Easy riding or rest lets the training land.`, tone: 'warning' };
     case 'optimal':
-      return { title: 'Train as planned', detail: `Form ${Math.round(tsb)}: tired but productive, the range that builds fitness.`, tone: 'good' };
+      return { title: planned.length ? 'Train as planned' : 'Ride as you feel', detail: `Form ${Math.round(tsb)}: tired but productive, the range that builds fitness.`, tone: 'good' };
     case 'fresh':
       return { title: hard ? 'A good day for the key session' : 'Fresh', detail: `Form +${Math.round(tsb)}: rested enough to go hard${hard ? '' : ', or to race'}.`, tone: 'good' };
     case 'transition':
       return { title: 'Fresh, maybe too fresh', detail: `Form +${Math.round(tsb)}: well rested; days like this in a row cost fitness.`, tone: 'neutral' };
     default:
-      return { title: 'Train as planned', detail: `Form ${Math.round(tsb)}: neither tired nor fresh.`, tone: 'neutral' };
+      return { title: planned.length ? 'Train as planned' : 'Ride as you feel', detail: `Form ${Math.round(tsb)}: neither tired nor fresh.`, tone: 'neutral' };
   }
 }
 
@@ -110,8 +110,8 @@ export function Today() {
   const weekStart = (prefs.data?.weekStart ?? 1) as 0 | 1;
   const ws = iso(startOfWeek(parseISO(day), { weekStartsOn: weekStart }));
   const week = useApi<JournalWeek | null>(`/journal/week?start=${ws}`);
-  const forecast = useForecast({ eventId: null, constraints: null, custom: null });
-  const [adding, setAdding] = useState(false);
+  const forecast = useForecast();
+  const fitness = useFitness();
   if (status.data && status.data.activityCount === 0 && !status.data.job) return <Onboarding />;
   if (isLoading || !data)
     return (
@@ -133,6 +133,7 @@ export function Today() {
   const daysTo = f?.race ? differenceInCalendarDays(parseISO(f.race.date), parseISO(day)) : null;
   const w = week.data;
   const latestAct = data.latest ? data.recent.find((a) => a.id === data.latest!.id) : undefined;
+  const fit = fitness.data ?? null;
 
   return (
     <div>
@@ -147,6 +148,7 @@ export function Today() {
           {[
             point ? `Form ${fmtForm(point.tsb)}, ${formZone(point.tsb, point.ctl).label.toLowerCase()}` : null,
             w ? `${Math.round(w.review.stats.tss)} TSS so far this week${w.planned.length ? ` of ${Math.round(w.planned.reduce((s, p) => s + (p.tss ?? 0), 0))} planned` : ''}` : null,
+            fit ? `FTP ${Math.round(fit.now.ftp)} W, ${wattsDelta(fit.now.change['28'])} in 4 weeks` : null,
             f?.race && daysTo != null ? `${daysTo} days to ${f.race.name}` : null,
           ]
             .filter(Boolean)
@@ -158,7 +160,7 @@ export function Today() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <Call call={call} point={point} sleep={fresh} hadSleep={!!data.sleep} />
-          <Session planned={planned} done={done} ftp={data.thresholds.ftp || null} latest={data.latest} onAdd={() => setAdding(true)} restDay={call.tone === 'warning'} />
+          <Session planned={planned} done={done} ftp={data.thresholds.ftp || null} latest={data.latest} fit={fit} restDay={call.tone === 'warning'} />
         </div>
         <FormCard pmc={data.pmc} today={point} />
       </div>
@@ -171,14 +173,13 @@ export function Today() {
       {/* ---- the race ahead, and the last ride ---- */}
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
         <RaceAhead f={f} loading={forecast.isLoading} daysTo={daysTo} />
-        {data.latest && latestAct && (data.latest.aerobic || data.latest.efforts.length > 0 || data.latest.session) ? <Latest latest={data.latest} a={latestAct} /> : <Recent recent={data.recent} />}
+        {data.latest && latestAct && (data.latest.aerobic || data.latest.efforts.length > 0 || data.latest.session) ? <Latest latest={data.latest} a={latestAct} fit={fit} /> : <Recent recent={data.recent} fit={fit} />}
       </div>
       {data.latest && latestAct && (data.latest.aerobic || data.latest.efforts.length > 0 || data.latest.session) && (
         <div className="mt-4">
-          <Recent recent={data.recent} />
+          <Recent recent={data.recent} fit={fit} />
         </div>
       )}
-      {adding && <AddModal date={day} onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -310,7 +311,7 @@ function FormCard({ pmc, today }: { pmc: PmcPoint[]; today: PmcPoint | undefined
 }
 
 // ---------- today's session ----------
-function Session({ planned, done, ftp, latest, onAdd, restDay }: { planned: PlannedWorkout[]; done: Activity[]; ftp: number | null; latest: DashboardData['latest']; onAdd: () => void; restDay: boolean }) {
+function Session({ planned, done, ftp, latest, fit, restDay }: { planned: PlannedWorkout[]; done: Activity[]; ftp: number | null; latest: DashboardData['latest']; fit: FitnessReport | null; restDay: boolean }) {
   const t = useTokens();
   const inspectLink = useInspectLink();
   const open = planned.filter((p) => !p.activityId || !done.some((a) => a.id === p.activityId));
@@ -322,12 +323,8 @@ function Session({ planned, done, ftp, latest, onAdd, restDay }: { planned: Plan
         </span>
         <div className="min-w-[180px] flex-1">
           <div className="text-[15px] font-semibold text-ink">Nothing planned today</div>
-          <p className="text-[13px] text-muted">{restDay ? 'A good day to rest and let the training land.' : 'Rest, or put a workout on it.'}</p>
+          <p className="text-[13px] text-muted">{restDay ? 'A good day to rest and let the training land.' : 'Nothing in TrainerRoad for today: rest, or ride as you feel.'}</p>
         </div>
-        <button type="button" onClick={onAdd} className={buttonClass('secondary', 'md', 'max-sm:w-full')}>
-          <Plus className="h-4 w-4" />
-          Add a workout
-        </button>
       </div>
     );
   return (
@@ -348,6 +345,7 @@ function Session({ planned, done, ftp, latest, onAdd, restDay }: { planned: Plan
             </div>
           </div>
           <div className="mt-1.5 pl-12 text-[12.5px] text-muted">{[sessionBrief(a), fmtDuration(a.movingTime, { short: true }), a.distance ? fmtDistance(a.distance, 1, a.sport) : null].filter(Boolean).join(' · ')}</div>
+          <Added fit={fit} id={a.id} className="mt-1 pl-12" />
           {latest && latest.id === a.id && (
             <div className="mt-4 border-t border-line pt-4">
               <InsightPanel insights={latest} compact />
@@ -461,18 +459,16 @@ function WeekStrip({ w, loading, start, today, upcoming }: { w: JournalWeek | nu
 
 // ---------- the race ahead ----------
 function RaceAhead({ f, loading, daysTo }: { f: ReturnType<typeof useForecast>['data']; loading: boolean; daysTo: number | null }) {
-  const t = useTokens();
   const inspectLink = useInspectLink();
   if (loading) return <Skeleton className="h-56 !rounded-2xl" />;
   if (!f?.race)
     return (
       <Card title="The race ahead">
         <p className="text-[13px] text-ink-2">
-          No race yet. <Link to="/season" className="font-medium text-accent hover:underline">Add one in your season</Link> and see where your training takes you on the day.
+          No race yet. <Link to="/season" className="font-medium text-accent hover:underline">Add one in your season</Link> to see where TrainerRoad’s plan takes you on the day.
         </p>
       </Card>
     );
-  const best = Math.max(...f.scenarios.map((s) => s.race.ftp ?? -Infinity));
   return (
     <section className="card overflow-hidden">
       <Link {...inspectLink('e', f.race.id)} className="flex items-center gap-4 border-b border-line p-5 hover:bg-surface-2/60">
@@ -489,36 +485,34 @@ function RaceAhead({ f, loading, daysTo }: { f: ReturnType<typeof useForecast>['
           <span className="text-[11.5px] text-muted">days to go</span>
         </span>
       </Link>
-      <div className="divide-y divide-line">
-        {f.scenarios.map((s) => (
-          <Link key={s.id} to={`/season${s.id === 'planned' ? '' : `?s=${s.id}`}`} className="flex items-center gap-3 px-5 py-3 hover:bg-surface-2/60">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: scenarioColor(t, s.id) }} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-ink">{SCENARIO_NAMES[s.id]}</span>
-              <span className="block truncate text-[12px] text-muted">
-                arrives {ARRIVES[s.race.form] ?? s.race.formLabel.toLowerCase()} · form {signed(s.race.tsb)} · fitness {Math.round(s.race.ctl)}
-              </span>
-            </span>
-            {s.race.ftp != null && (
-              <span className={clsx('figure shrink-0 text-[19px]', s.race.ftp === best && 'text-good-text')}>
-                {Math.round(s.race.ftp)}
-                <span className="ml-0.5 text-[11px] font-medium text-muted">W</span>
-              </span>
-            )}
-          </Link>
-        ))}
+      <div className="p-5">
+        <RaceDayCompact d={f} />
       </div>
-      <div className="border-t border-line px-5 py-3">
-        <Link to="/season" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink hover:text-accent">
-          Plan the way there <ArrowRight className="h-3.5 w-3.5" />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-5 py-3">
+        <PlanLine d={f} className="!text-[12px]" />
+        <Link to="/season" className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-ink hover:text-accent">
+          The way there <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
     </section>
   );
 }
 
+/** What a ride added to FTP, as the fitness model has it (rides of the last six weeks). */
+function Added({ fit, id, className }: { fit: FitnessReport | null; id: number; className?: string }) {
+  const t = useTokens();
+  const r = fit?.rides.find((x) => x.id === id);
+  if (!r || Math.abs(r.gain) < 0.05) return null;
+  return (
+    <div className={clsx('flex items-center gap-1.5 text-[12px] text-ink-2', className)} title={`Fitness added the morning after, by the fitness model: ${wattsDelta(r.gain, 1)}. Left of it today: ${wattsDelta(r.now, 1)}.`}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: t.power }} />
+      Added <span className="tnum font-semibold text-ink">{wattsDelta(r.gain, 1)}</span> to your FTP
+    </div>
+  );
+}
+
 // ---------- the last ride, and the ones before ----------
-function Latest({ latest, a }: { latest: NonNullable<DashboardData['latest']>; a: Activity }) {
+function Latest({ latest, a, fit }: { latest: NonNullable<DashboardData['latest']>; a: Activity; fit: FitnessReport | null }) {
   const inspectLink = useInspectLink();
   return (
     <Card
@@ -531,12 +525,15 @@ function Latest({ latest, a }: { latest: NonNullable<DashboardData['latest']>; a
       }
     >
       <InsightPanel insights={latest} compact />
+      <Added fit={fit} id={a.id} className="mt-4 border-t border-line pt-3" />
     </Card>
   );
 }
 
-function Recent({ recent }: { recent: Activity[] }) {
+function Recent({ recent, fit }: { recent: Activity[]; fit: FitnessReport | null }) {
   const inspectLink = useInspectLink();
+  const t = useTokens();
+  const gains = new Map((fit?.rides ?? []).map((r) => [r.id, r]));
   return (
     <Card
       title="Recently"
@@ -557,7 +554,13 @@ function Recent({ recent }: { recent: Activity[] }) {
                 {fmtDate(a.startTime, 'EEE d MMM')} · {[sessionBrief(a), fmtDuration(a.movingTime, { short: true })].filter(Boolean).join(' · ')}
               </div>
             </div>
-            <div className="tnum shrink-0 text-right text-[13px] font-semibold text-ink">
+            {gains.get(a.id) && Math.abs(gains.get(a.id)!.gain) >= 0.05 && (
+              <div className="tnum hidden shrink-0 text-right text-[13px] font-semibold sm:block" style={{ color: t.power }} title="Added to your FTP the morning after, by the fitness model">
+                {wattsDelta(gains.get(a.id)!.gain, 1)}
+                <span className="block text-[10.5px] font-normal text-muted">FTP</span>
+              </div>
+            )}
+            <div className="tnum w-10 shrink-0 text-right text-[13px] font-semibold text-ink">
               {fmtNum(a.tss)}
               <span className="block text-[10.5px] font-normal text-muted">TSS</span>
             </div>

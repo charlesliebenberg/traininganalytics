@@ -10,6 +10,7 @@ import { Card, EmbedContext, PageHeader, Skeleton, Spinner } from '../../compone
 import { Overview } from './Overview';
 
 const Power = lazy(() => import('./Power').then((m) => ({ default: m.Power })));
+const Fitness = lazy(() => import('./Fitness').then((m) => ({ default: m.Fitness })));
 const Thresholds = lazy(() => import('../Thresholds').then((m) => ({ default: m.Thresholds })));
 const Records = lazy(() => import('../Records').then((m) => ({ default: m.Records })));
 const Comeback = lazy(() => import('../Comeback').then((m) => ({ default: m.Comeback })));
@@ -32,6 +33,7 @@ interface Lens {
  */
 export const LENSES: Lens[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'fitness', label: 'Fitness', title: 'Your fitness, day by day', subtitle: 'The FTP your riding has built — what each ride added, what holds it up now, and where TrainerRoad’s plan takes it' },
   { id: 'power', label: 'Power', title: 'Power', subtitle: 'Your best power for every duration, the model drawn through it, your profile and how well you hold power when tired' },
   { id: 'thresholds', label: 'Thresholds', title: 'Thresholds', subtitle: 'FTP, run threshold pace and swim pace, estimated every day from your best efforts' },
   { id: 'endurance', label: 'Endurance' },
@@ -59,6 +61,7 @@ export function Performance() {
       <EmbedContext.Provider value={{ embedded: true, title: active.title, subtitle: active.subtitle }}>
         <Suspense fallback={<Spinner />}>
           {active.id === 'overview' && <Overview />}
+          {active.id === 'fitness' && <Fitness />}
           {active.id === 'power' && <Power />}
           {active.id === 'thresholds' && <Thresholds />}
           {active.id === 'endurance' && <Endurance />}

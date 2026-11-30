@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { CalendarDays, Flag, Plus } from 'lucide-react';
+import { CalendarDays, Flag } from 'lucide-react';
 import type { Activity, PlannedWorkout, PmcPoint, RaceEvent, Thresholds } from '../../../shared/types';
 import type { SleepRead } from '../../../shared/analytics/sleep';
 import { formZone } from '../../../shared/analytics/pmc';
@@ -13,7 +13,9 @@ import { fmtDate, fmtDistance, fmtDuration, fmtNum } from '../../lib/format';
 import { activityTitle, sessionBrief, typeColor } from '../../lib/session';
 import { formColor, fmtForm, MiniProfile } from '../charts';
 import { NightBefore } from '../sleep';
-import { AddModal, compliance, PRIORITY_COLOR } from '../planning';
+import { AddRace, compliance, PRIORITY_COLOR } from '../planning';
+import { useFitness, wattsDelta } from '../../lib/forecast';
+import { showsFtp } from '../fitness';
 import { SportBadge, buttonClass } from '../ui';
 import { PanelLoading, PanelMissing, PanelSection, PanelShell } from './Inspector';
 
@@ -39,7 +41,8 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
   const t = useTokens();
   const { data: d, isLoading, error } = useApi<Day>(`/day?date=${date}`);
   const inspectLink = useInspectLink();
-  const [adding, setAdding] = useState<null | 'library' | 'event'>(null);
+  const [adding, setAdding] = useState(false);
+  const fitness = useFitness();
   if (isLoading) return <PanelLoading onClose={onClose} />;
   if (!d) return <PanelMissing title="This day couldn't be loaded" onClose={onClose}>{error?.message}</PanelMissing>;
   const matched = new Set(d.activities.map((a) => a.id));
@@ -63,11 +66,7 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
       onClose={onClose}
       footer={
         <>
-          <button type="button" onClick={() => setAdding('library')} className={buttonClass('primary')}>
-            <Plus className="h-4 w-4" />
-            Add a workout
-          </button>
-          <button type="button" onClick={() => setAdding('event')} className={buttonClass('secondary')}>
+          <button type="button" onClick={() => setAdding(true)} className={buttonClass('secondary')}>
             <Flag className="h-4 w-4" />
             Add a race
           </button>
@@ -142,7 +141,7 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
       {empty && (
         <div className="mt-2 rounded-2xl bg-surface-2 px-4 py-6 text-center">
           <p className="text-[13.5px] font-medium text-ink">{past ? 'A rest day' : 'Nothing planned'}</p>
-          <p className="mt-1 text-[12.5px] text-muted">{past ? 'No training recorded.' : 'Rest, or put a workout on it.'}</p>
+          <p className="mt-1 text-[12.5px] text-muted">{past ? 'No training recorded.' : 'Nothing is planned in TrainerRoad: the forecast counts it as rest.'}</p>
         </div>
       )}
 
@@ -156,6 +155,8 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
         </PanelSection>
       )}
 
+      <DayFtp date={d.date} fitness={fitness.data ?? null} />
+
       {d.sleep && (
         <PanelSection title="The night before">
           <div className="rounded-2xl border border-line">
@@ -163,8 +164,44 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
           </div>
         </PanelSection>
       )}
-      {adding && <AddModal date={d.date} initial={adding} onClose={() => setAdding(null)} />}
+      {adding && <AddRace date={d.date} onClose={() => setAdding(false)} />}
     </PanelShell>
+  );
+}
+
+/** The day in FTP: what the morning's was and what the day's riding left the next — or, ahead, the forecast. */
+function DayFtp({ date, fitness }: { date: string; fitness: ReturnType<typeof useFitness>['data'] | null }) {
+  const t = useTokens();
+  if (!fitness) return null;
+  const i = fitness.days.findIndex((x) => x.date === date);
+  if (i < 0) return null;
+  const x = fitness.days[i];
+  const next = fitness.days[i + 1];
+  if (x.ahead && x.mid != null)
+    return (
+      <PanelSection title="FTP (forecast)">
+        <p className="flex items-baseline gap-2 text-[13px] text-ink-2">
+          <span className="h-2 w-2 shrink-0 self-center rounded-full" style={{ background: t.power }} />
+          <span className="figure text-[18px] text-ink">≈ {x.mid} W</span>
+          <span>likely {x.lo}–{x.hi} W, riding TrainerRoad’s plan</span>
+        </p>
+      </PanelSection>
+    );
+  const after = next ? (next.ahead ? null : next.ftp) : null;
+  return (
+    <PanelSection title="FTP">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] text-ink-2">
+        <span className="h-2 w-2 shrink-0 self-center rounded-full" style={{ background: t.power }} />
+        <span className="figure text-[18px] text-ink">{Math.round(x.ftp)} W</span>
+        <span>that morning</span>
+        {after != null && (
+          <span>
+            · the next, {Math.round(after)} W <span className={after - x.ftp >= 0.05 ? 'text-good-text' : after - x.ftp <= -0.05 ? 'text-serious' : 'text-muted'}>({wattsDelta(after - x.ftp, 1)})</span>
+          </span>
+        )}
+      </p>
+      {showsFtp(x) && <p className="mt-1 pl-4 text-[12px] text-muted">A hard 20 minutes that day: {x.best} W, as FTP.</p>}
+    </PanelSection>
   );
 }
 
