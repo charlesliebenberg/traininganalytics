@@ -25,8 +25,6 @@ export function journal(before: string | null, count = 6) {
   if (!first) return { weeks: [], next: null, season: null };
   const firstWeek = startOf(first);
   const phases = (trainerRoadPlan()?.phases ?? []) as { name: string | null; start: string | null; end: string | null }[];
-  const seasonPlan = q.get<{ weeks: string }>('SELECT weeks FROM season_plans ORDER BY id DESC LIMIT 1');
-  const planWeeks = seasonPlan ? (JSON.parse(seasonPlan.weeks) as { weekStart: string; phase: string }[]) : [];
 
   type Entry = NonNullable<ReturnType<typeof weekOf>> | { gap: true; from: string; to: string; weeks: number };
   const out: Entry[] = [];
@@ -44,7 +42,7 @@ export function journal(before: string | null, count = 6) {
     if (!n) empty.push(ws);
     else {
       flush();
-      const w = weekOf(ws, we, t, phases, planWeeks);
+      const w = weekOf(ws, we, t, phases);
       if (w) {
         out.push(w);
         found++;
@@ -69,13 +67,11 @@ export function journalWeek(start: string) {
   const prefs = getPreferences();
   const ws = iso(startOfWeek(parseISO(start), { weekStartsOn: prefs.weekStart }));
   const phases = (trainerRoadPlan()?.phases ?? []) as { name: string | null; start: string | null; end: string | null }[];
-  const seasonPlan = q.get<{ weeks: string }>('SELECT weeks FROM season_plans ORDER BY id DESC LIMIT 1');
-  const planWeeks = seasonPlan ? (JSON.parse(seasonPlan.weeks) as { weekStart: string; phase: string }[]) : [];
-  return weekOf(ws, iso(addDays(parseISO(ws), 6)), today(), phases, planWeeks);
+  return weekOf(ws, iso(addDays(parseISO(ws), 6)), today(), phases);
 }
 
 /** One week, with everything about it. */
-function weekOf(ws: string, we: string, t: string, phases: { name: string | null; start: string | null; end: string | null }[], planWeeks: { weekStart: string; phase: string }[]) {
+function weekOf(ws: string, we: string, t: string, phases: { name: string | null; start: string | null; end: string | null }[]) {
   const r = trainingReview(ws, 1);
   if (!r) return null;
   const dayBefore = iso(subDays(parseISO(ws), 1));
@@ -111,7 +107,8 @@ function weekOf(ws: string, we: string, t: string, phases: { name: string | null
       }
     : null;
 
-  const phase = phases.find((p) => p.start && p.start <= we && (!p.end || p.end >= ws))?.name ?? planWeeks.find((w) => w.weekStart === ws)?.phase ?? null;
+  // the phase TrainerRoad's plan has the week in (this app doesn't plan)
+  const phase = phases.find((p) => p.start && p.start <= we && (!p.end || p.end >= ws))?.name ?? null;
   return {
     start: ws,
     end: we,

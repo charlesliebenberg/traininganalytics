@@ -4,6 +4,7 @@ import { computePmc, dayForm, type DayForm } from '../shared/analytics/pmc';
 import { CURVE_DURATIONS } from '../shared/analytics/series';
 import { polarizationIndex } from '../shared/analytics/zones';
 import { BEST_EFFORT_DISTANCES } from '../shared/analytics/running';
+import { futurePlanClause } from './plan-source';
 import { getPreferences, q } from './db';
 
 export const iso = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -98,10 +99,12 @@ export function dailyLoads(from: string, to: string, sport?: string | null): Dai
     to,
     ...(sport ? [sport] : []),
   );
+  // ahead, only the plan's workouts: TrainerRoad's when it plans (this app doesn't plan)
   const planned = q.all(
-    `SELECT date, COALESCE(planned_tss, 0) AS tss FROM planned_workouts WHERE date BETWEEN ? AND ? AND activity_id IS NULL ${sport ? 'AND sport = ?' : ''}`,
+    `SELECT date, COALESCE(planned_tss, 0) AS tss FROM planned_workouts WHERE date BETWEEN ? AND ? AND activity_id IS NULL ${futurePlanClause()} ${sport ? 'AND sport = ?' : ''}`,
     from,
     to,
+    today(),
     ...(sport ? [sport] : []),
   );
   const map = new Map<string, DailyLoad>();
@@ -124,51 +127,17 @@ export function dailyLoads(from: string, to: string, sport?: string | null): Dai
   return [...map.values()];
 }
 
-/**
- * PMC from the first ever activity (so CTL is properly seeded) through `to`.
- * Days after today use planned TSS (projection).
- */
-/**
- * Future load from the latest season plan, for weeks with no planned workouts yet, so the
- * PMC can project fitness all the way to race day.
- */
-export function planProjection(to: string): Map<string, number> {
-  const out = new Map<string, number>();
-  const row = q.get('SELECT weeks FROM season_plans ORDER BY id DESC LIMIT 1');
-  if (!row) return out;
-  const t = today();
-  const weeks = JSON.parse(row.weeks) as { weekStart: string; tss: number; days?: (number | null)[] }[];
-  for (const w of weeks) {
-    const end = iso(addDays(parseISO(w.weekStart), 6));
-    if (end <= t || w.weekStart > to) continue;
-    if (w.days) {
-      // a plan with its days (kept from the forecast): each day's load where nothing is scheduled
-      const busy = new Set(q.all('SELECT DISTINCT date FROM planned_workouts WHERE date BETWEEN ? AND ?', w.weekStart, end).map((r) => r.date as string));
-      for (let i = 0; i < 7; i++) {
-        const d = iso(addDays(parseISO(w.weekStart), i));
-        if (d > t && !busy.has(d) && w.days[i] != null) out.set(d, w.days[i]!);
-      }
-      continue;
-    }
-    // a week's total: spread evenly, and only over weeks with nothing scheduled
-    const planned = q.get('SELECT COUNT(*) AS n FROM planned_workouts WHERE date BETWEEN ? AND ?', w.weekStart, end);
-    if (Number(planned?.n) > 0) continue;
-    for (let i = 0; i < 7; i++) {
-      const d = iso(addDays(parseISO(w.weekStart), i));
-      if (d > t) out.set(d, w.tss / 7);
-    }
-  }
-  return out;
-}
-
 /** Earliest activity date; "all time" ranges start here instead of an arbitrary year. */
 export function firstActivityDate(sport?: string | null): string | null {
   return (q.get(`SELECT MIN(local_date) AS d FROM activities ${sport ? 'WHERE sport = ?' : ''}`, ...(sport ? [sport] : []))?.d as string | null) ?? null;
 }
 
+/**
+ * PMC from the first ever activity (so CTL is properly seeded) through `to`. Days after today
+ * ride the plan's TSS (a projection); `extraPlanned` adds load to days ahead (a forecast's).
+ */
 export function pmc(from: string, to: string, sport?: string | null, extraPlanned?: Map<string, number>): PmcPoint[] {
   const prefs = getPreferences();
-  if (!extraPlanned && !sport && to > today()) extraPlanned = planProjection(to);
   const first = firstActivityDate() ?? undefined;
   if (first && from < first) from = first; // "all time": start at the first activity, not year 2000
   const start = first && first < from ? first : from;

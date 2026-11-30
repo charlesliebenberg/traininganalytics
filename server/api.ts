@@ -15,12 +15,10 @@ import {
   q,
   rowToActivity,
   rowToEvent,
-  rowToPlan,
   rowToPlanned,
   rowToTemplate,
   setPreferences,
   thresholdsFor,
-  transaction,
   upsertThresholds,
   DEFAULT_THRESHOLDS,
 } from './db';
@@ -30,7 +28,8 @@ import { importFile } from './importers/files';
 import { clearDemo, isDemo, loadDemo } from './demo';
 import { syncNow, syncStatus } from './sync';
 import * as comeback from './comeback';
-import { forecast, saveScenario, type ForecastRequest } from './forecast';
+import { forecast } from './forecast';
+import { activityEffect, fitnessReport } from './fitness';
 import { journal, journalWeek } from './journal';
 import { activityInsights, aerobicTrend, latestInsights } from './aerobic';
 import { keySets, trainingReview } from './sessions';
@@ -48,9 +47,8 @@ import { nightBefore, sleepTrend } from './sleep';
 import { readNight } from '../shared/analytics/sleep';
 import { BUILTIN_WORKOUTS } from '../shared/library';
 import { workoutMetrics } from '../shared/analytics/workout';
-import { generateSeasonPlan, generateWeekWorkouts, planReach } from '../shared/analytics/plan';
 import { formZone } from '../shared/analytics/pmc';
-import type { SeasonPlanConfig, Thresholds, WorkoutStructure } from '../shared/types';
+import type { Thresholds, WorkoutStructure } from '../shared/types';
 
 export const api = new Hono();
 
@@ -115,7 +113,6 @@ api.get('/comeback/compare', (c) => c.json(comeback.compare(c.req.query('date') 
 api.get('/comeback/story', (c) => c.json(comeback.story()));
 api.get('/comeback/months', (c) => c.json(comeback.months(c.req.query('date') ?? today())));
 api.get('/comeback/hr-profile', (c) => c.json(comeback.hrCompare(c.req.query('date') ?? today())));
-api.post('/comeback/plan-preview', async (c) => c.json(comeback.planPreview(await c.req.json())));
 api.post('/comeback/pins', async (c) => {
   const b = await c.req.json();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '')) return c.json({ error: 'date must be YYYY-MM-DD' }, 400);
@@ -304,6 +301,8 @@ api.get('/activities/:id', (c) => {
     planned: planned ? rowToPlanned(planned) : null,
     sleep: nightBefore(a.localDate),
     trainerRoad: trainerRoadRide(a),
+    // what it did for your fitness: what it added, the fatigue, and what's left of it
+    effect: a.sport === 'ride' && a.hasPower ? activityEffect(id) : null,
   });
 });
 
@@ -459,9 +458,7 @@ api.get('/calendar', (c) => {
   const acts = q.all(`SELECT ${ACTIVITY_LIST_COLUMNS} FROM activities WHERE local_date BETWEEN ? AND ? ORDER BY start_time`, from, to).map(rowToActivity);
   const planned = q.all('SELECT * FROM planned_workouts WHERE date BETWEEN ? AND ? ORDER BY date, sort_order', from, to).map(rowToPlanned);
   const events = q.all('SELECT * FROM events WHERE date BETWEEN ? AND ? ORDER BY date', from, to).map(rowToEvent);
-  const plan = q.get('SELECT * FROM season_plans ORDER BY id DESC LIMIT 1');
-  const weeks = plan ? rowToPlan(plan).weeks.filter((w) => w.weekStart >= iso(subDays(parseISO(from), 6)) && w.weekStart <= to) : [];
-  return c.json({ activities: acts.map(({ laps, ...a }) => a), planned, events, planWeeks: weeks, pmc: pmc(from, to) });
+  return c.json({ activities: acts.map(({ laps, ...a }) => a), planned, events, pmc: pmc(from, to) });
 });
 
 function plannedMetrics(structure: WorkoutStructure | null, fallback: { duration?: number | null; tss?: number | null; if?: number | null }) {
@@ -641,104 +638,6 @@ api.delete('/events/:id', (c) => {
   return c.json({ ok: true });
 });
 
-// ---------- season plans ----------
-api.get('/plans', (c) => c.json(q.all('SELECT * FROM season_plans ORDER BY id DESC').map(rowToPlan)));
-
-api.get('/plans/defaults', (c) => {
-  const t = today();
-  const pt = pmc(iso(subDays(new Date(), 1)), t).pop();
-  const aRace = q.get("SELECT * FROM events WHERE date > ? AND priority = 'A' ORDER BY date LIMIT 1", t);
-  // hours and TSS per hour from the athlete's own recent training, so the plan's weekly
-  // loads convert to hours they actually ride
-  const recent = q.get(
-    'SELECT SUM(COALESCE(tss_override, tss, 0)) AS tss, SUM(moving_time) AS time FROM activities WHERE local_date >= ? AND COALESCE(tss_override, tss) IS NOT NULL',
-    iso(subDays(new Date(), 56)),
-  );
-  const hours = recent?.time ? recent.time / 3600 : 0;
-  const tssPerHour = recent && hours >= 8 ? Math.round(Math.max(35, Math.min(90, recent.tss / hours))) : undefined;
-  const biggestWeek = q.get(
-    "SELECT MAX(h) AS h FROM (SELECT SUM(moving_time) / 3600.0 AS h FROM activities WHERE local_date >= ? GROUP BY strftime('%Y-%W', local_date))",
-    iso(subDays(new Date(), 84)),
-  )?.h;
-  return c.json({
-    startDate: t,
-    raceDate: aRace?.date ?? iso(addDays(new Date(), 16 * 7)),
-    startCtl: Math.round(pt?.ctl ?? 40),
-    startAtl: Math.round(pt?.atl ?? 40),
-    targetCtl: Math.round((pt?.ctl ?? 40) + 15),
-    maxRamp: 5,
-    pattern: '3:1',
-    taperWeeks: 2,
-    maxWeeklyHours: biggestWeek ? Math.max(6, Math.min(30, Math.ceil(biggestWeek))) : 12,
-    tssPerHour,
-    sport: 'ride',
-    eventId: aRace?.id ?? null,
-  });
-});
-
-api.post('/plans/preview', async (c) => {
-  const cfg = (await c.req.json()) as SeasonPlanConfig;
-  const events = q.all('SELECT * FROM events WHERE date BETWEEN ? AND ?', cfg.startDate, cfg.raceDate).map(rowToEvent);
-  const prefs = getPreferences();
-  return c.json({ weeks: generateSeasonPlan(cfg, events, prefs.ctlDays, prefs.atlDays), reach: planReach(cfg, prefs.ctlDays, prefs.atlDays) });
-});
-
-api.post('/plans', async (c) => {
-  const b = (await c.req.json()) as { name: string; config: SeasonPlanConfig; eventId?: number | null };
-  const events = q.all('SELECT * FROM events WHERE date BETWEEN ? AND ?', b.config.startDate, b.config.raceDate).map(rowToEvent);
-  const prefs = getPreferences();
-  const weeks = generateSeasonPlan(b.config, events, prefs.ctlDays, prefs.atlDays);
-  const res = q.run('INSERT INTO season_plans(name, config, weeks, event_id) VALUES(?, ?, ?, ?)', b.name || 'Season plan', JSON.stringify(b.config), JSON.stringify(weeks), b.eventId ?? null);
-  return c.json(rowToPlan(q.get('SELECT * FROM season_plans WHERE id = ?', Number(res.lastInsertRowid))!));
-});
-
-api.delete('/plans/:id', (c) => {
-  const id = Number(c.req.param('id'));
-  q.run('DELETE FROM planned_workouts WHERE plan_id = ? AND activity_id IS NULL', id);
-  q.run('DELETE FROM season_plans WHERE id = ?', id);
-  return c.json({ ok: true });
-});
-
-/** Fill the calendar with generated workouts for the plan's weeks (from a given week onward). */
-api.post('/plans/:id/apply', async (c) => {
-  const id = Number(c.req.param('id'));
-  const b = await c.req.json().catch(() => ({}));
-  const row = q.get('SELECT * FROM season_plans WHERE id = ?', id);
-  if (!row) return c.json({ error: 'Not found' }, 404);
-  const plan = rowToPlan(row);
-  const from = b.from ?? today();
-  const weeks = plan.weeks.filter((w) => iso(addDays(parseISO(w.weekStart), 6)) >= from).slice(0, b.weeks ?? 4);
-  if (!weeks.length) return c.json({ created: 0 });
-  const to = iso(addDays(parseISO(weeks[weeks.length - 1].weekStart), 6));
-  let created = 0;
-  transaction(() => {
-    q.run('DELETE FROM planned_workouts WHERE plan_id = ? AND date BETWEEN ? AND ? AND activity_id IS NULL', id, from, to);
-    for (const w of weeks) {
-      for (const g of generateWeekWorkouts(w, plan.config.mix)) {
-        if (g.date < from) continue;
-        // Completed sessions remain the record of what was planned. Refilling must
-        // neither erase that record nor add a second copy beside it.
-        if (q.get('SELECT id FROM planned_workouts WHERE plan_id = ? AND date = ? AND sport = ? AND activity_id IS NOT NULL', id, g.date, g.sport)) continue;
-        q.run(
-          `INSERT INTO planned_workouts(date, sport, title, description, structure, planned_duration, planned_tss, planned_if, plan_id, sort_order)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 10)`,
-          g.date,
-          g.sport,
-          g.title,
-          g.description,
-          JSON.stringify(g.structure),
-          g.duration,
-          g.tss,
-          g.if,
-          id,
-        );
-        created++;
-      }
-    }
-  });
-  return c.json({ created });
-});
-
 // ---------- import ----------
 api.post('/import', async (c) => {
   const form = await c.req.formData();
@@ -766,14 +665,13 @@ api.get('/trainerroad/status', (c) => c.json(trainerRoadStatus()));
 // its FTP (applied, AI FTP Detection, predicted) against this app's, its levels, plan and ride ratings
 api.get('/trainerroad/insights', (c) => c.json(trainerRoadInsights()));
 api.get('/plan/outlook', (c) => c.json(planOutlook()));
-/** Race-day forecast: the plan as it stands, its gaps filled, the best path, and a scenario of your own. */
+/** The race ahead under the plan (TrainerRoad's): fitness, form and FTP, as written and at your usual completion. */
 api.get('/forecast', (c) => c.json(forecast({ eventId: Number(c.req.query('event')) || null })));
-api.post('/forecast', async (c) => c.json(forecast((await c.req.json().catch(() => ({}))) as ForecastRequest)));
-api.post('/forecast/save', async (c) => {
-  const b = (await c.req.json().catch(() => ({}))) as Parameters<typeof saveScenario>[0];
-  if (!['planned', 'filled', 'best', 'custom'].includes(b.scenario)) return c.json({ error: 'Which scenario?' }, 400);
-  const saved = saveScenario(b);
-  return saved ? c.json(saved) : c.json({ error: 'Nothing to save: no forecast for this race' }, 400);
+
+/** Your fitness day by day from your riding: the model fitted to you, what built it, and where the plan takes it. */
+api.get('/fitness', (c) => {
+  const from = c.req.query('from');
+  return c.json(fitnessReport(from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : undefined));
 });
 /** The training week by week, newest first: `before` a week to page back from. */
 api.get('/journal/week', (c) => {

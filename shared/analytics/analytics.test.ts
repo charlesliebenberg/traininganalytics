@@ -7,7 +7,6 @@ import { bestEfforts, cleanRunSpeed, distanceFromSpeed, gradeCostFactor } from '
 import { decoupling, hrTss } from './heartrate';
 import { timeInZones, POWER_ZONES, polarizationIndex } from './zones';
 import { toZwo, workoutMetrics } from './workout';
-import { generateSeasonPlan, generateWeekWorkouts, planReach } from './plan';
 import { decodePolyline, encodePolyline } from '../polyline';
 import { computeMetrics, movingMask, normalizeStreams } from './metrics';
 import { BUILTIN_WORKOUTS } from '../library';
@@ -155,7 +154,7 @@ describe('zones', () => {
   });
 });
 
-describe('workouts & plans', () => {
+describe('workouts', () => {
   it('1h at FTP is 100 TSS', () => {
     const m = workoutMetrics({ target: 'power', blocks: [{ kind: 'step', id: 'a', intent: 'active', duration: 3600, low: 1, high: 1 }] });
     expect(m.tss).toBeCloseTo(100, 6);
@@ -164,49 +163,6 @@ describe('workouts & plans', () => {
   it('exports zwo', () => {
     const w = BUILTIN_WORKOUTS.find((w) => w.key === 'vo2-5x5')!;
     expect(toZwo(w.name, w.description, w.structure)).toContain('<IntervalsT Repeat="5"');
-  });
-  it('generates a periodised season plan that builds fitness', () => {
-    const weeks = generateSeasonPlan({
-      startDate: '2026-01-05',
-      raceDate: '2026-06-14',
-      startCtl: 45,
-      startAtl: 45,
-      targetCtl: 85,
-      maxRamp: 5,
-      pattern: '3:1',
-      taperWeeks: 2,
-      maxWeeklyHours: 14,
-      sport: 'ride',
-    });
-    expect(weeks[weeks.length - 1].phase).toBe('Race');
-    expect(weeks.some((w) => w.recovery)).toBe(true);
-    const peak = Math.max(...weeks.map((w) => w.ctl));
-    expect(peak).toBeGreaterThan(70);
-    expect(weeks[weeks.length - 1].tsb).toBeGreaterThan(0);
-    const wk = generateWeekWorkouts(weeks[6]);
-    const total = wk.reduce((a, w) => a + w.tss, 0);
-    expect(Math.abs(total - weeks[6].tss) / weeks[6].tss).toBeLessThan(0.25);
-  });
-  const race = { startDate: '2026-10-05', raceDate: '2027-01-28', startCtl: 87, startAtl: 80, targetCtl: 102, maxRamp: 5, pattern: '3:1', taperWeeks: 2, maxWeeklyHours: 0, sport: 'ride', tssPerHour: 55 } as const;
-  it('lands race-day fitness on the target, building past it to pay for the taper', () => {
-    const weeks = generateSeasonPlan(race);
-    const raceDay = weeks[weeks.length - 1].ctl;
-    expect(raceDay).toBeGreaterThanOrEqual(102);
-    expect(raceDay).toBeLessThan(103.5);
-    expect(Math.max(...weeks.map((w) => w.ctl))).toBeGreaterThan(110);
-    expect(planReach(race)).toBeNull();
-  });
-  it('says what limits a plan that cannot reach its target', () => {
-    // 12 h a week at 55 TSS/h cannot even hold CTL 87 through recovery weeks and a taper
-    const hours = planReach({ ...race, maxWeeklyHours: 12 })!;
-    expect(hours.achieved).toBeLessThan(90);
-    expect(hours.hoursNeeded).toBeGreaterThan(14);
-    expect(hours.hoursNeeded).toBeLessThan(20);
-    expect(generateSeasonPlan({ ...race, maxWeeklyHours: hours.hoursNeeded! }).at(-1)!.ctl).toBeGreaterThanOrEqual(101);
-    // six weeks is too short at +5 CTL a week, whatever the hours
-    const ramp = planReach({ ...race, raceDate: '2026-11-19' })!;
-    expect(ramp.hoursNeeded).toBeNull();
-    expect(ramp.rampNeeded).toBeGreaterThan(5);
   });
 });
 
@@ -371,15 +327,7 @@ describe('comeback analytics', () => {
     expect(b.missedWeeks).toBe(0);
     expect(b.longestBreak).toBe(0);
   });
-  it('builds a gentle comeback plan that reaches the target without a race taper', () => {
-    const weeks = generateSeasonPlan({ startDate: '2026-01-05', raceDate: '2026-06-01', startCtl: 25, startAtl: 25, targetCtl: 75, maxRamp: 5, initialRamp: 3, initialWeeks: 4, pattern: '3:1', taperWeeks: 2, maxWeeklyHours: 16, sport: 'ride', goal: 'fitness' });
-    expect(weeks.some((w) => w.phase === 'Race' || w.phase === 'Taper')).toBe(false);
-    expect(weeks[1].ctl - weeks[0].ctl).toBeLessThanOrEqual(3.6);
-    expect(weeks[weeks.length - 1].ctl).toBeGreaterThan(70);
-    const wk = generateWeekWorkouts(weeks[8], { quality: 2, vo2Share: 0.5, longRides: 1, days: 5 });
-    expect(wk.length).toBe(5);
-    expect(wk.some((w) => w.title.startsWith('Long'))).toBe(true);
-  });
+
 });
 
 describe('capacity model', () => {

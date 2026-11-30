@@ -9,8 +9,8 @@ import { AI_FTP_REASONS, AI_FTP_SOURCES, compareFtp, progressionLevels, valueOn,
 import type { Sport } from '../shared/types';
 import { q } from './db';
 import { storedSeries } from './estimates';
-import { dailyLoads, today } from './aggregate';
-import { capacityChange } from './comeback';
+import { today } from './aggregate';
+import { ftpAhead } from './fitness';
 import { surveyAnswer, trDate, trainerRoadStatus, type SurveyAnswer } from './providers/trainerroad';
 
 /** what TrainerRoad's private API gave: read field by field, defensively */
@@ -205,14 +205,12 @@ export function trainerRoadInsights() {
   const app: FtpPoint[] = storedSeries('ride').map((e) => ({ date: e.date, value: Math.round(e.threshold) }));
   const appNow = valueOn(app, t);
   const { events, agreement, since } = compareFtp(applied, others, app, t);
-  // TrainerRoad's predictions, and this app's own expectation for the same day: the capacity
-  // model's change from today, riding the load planned in the calendar until then
+  // TrainerRoad's predictions, and this app's own forecast for the same day: the fitness model
+  // riding TrainerRoad's plan until then, with the range half its forecasts landed in
   const predicted = events.filter((e) => e.kind === 'predicted');
-  const last = predicted.reduce((m, e) => (e.date > m ? e.date : m), t);
-  const planned = new Map(last > t ? dailyLoads(t, last, 'ride').map((l) => [l.date, l.planned]) : []);
   const forecasts = predicted.map((e) => {
-    const c = appNow != null ? capacityChange(e.date, (d) => planned.get(d) ?? 0) : null;
-    return { date: e.date, trainerRoad: e.value, app: c ? Math.round(appNow! * c.ratio) : null, range: c ? ([Math.round(appNow! * c.range[0]), Math.round(appNow! * c.range[1])] as [number, number]) : null, days: differenceInCalendarDays(parseISO(e.date), parseISO(t)) };
+    const f = appNow != null ? ftpAhead(e.date) : null;
+    return { date: e.date, trainerRoad: e.value, app: f ? f.mid : null, range: f ? ([f.lo, f.hi] as [number, number]) : null, days: differenceInCalendarDays(parseISO(e.date), parseISO(t)) };
   });
   const plannedThrough = q.get("SELECT MAX(date) AS d FROM planned_workouts WHERE sport = 'ride' AND date > ? AND activity_id IS NULL", t)?.d ?? null;
   // the chart: from a month before TrainerRoad's current stretch, or the last four months

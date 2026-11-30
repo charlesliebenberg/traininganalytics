@@ -168,3 +168,8 @@ export function topEfforts(metric: EffortMetric, duration: number, from: string,
   const items: EffortRow[] = rows.map((r, i) => ({ ...r, rank: i + 1, value: metric === 'pace' ? Math.round(r.value * 1000) / 1000 : Math.round(r.value * 10) / 10, wkg: r.wkg != null ? Math.round(r.wkg * 100) / 100 : null, hr: r.hr != null ? Math.round(r.hr) : null }));
   return { metric, duration: d, from, to, total: items.length, /** activities with the data but shorter than the duration */ tooShort: considered - items.length, items };
 }
+
+/** A ride's second-by-second power, as kept for best efforts (built from its streams once). */
+export function ridePower(id: number): Uint16Array | null {
+  return series(id, 'ride').power;
+}

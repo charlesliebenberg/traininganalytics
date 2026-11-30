@@ -1,0 +1,281 @@
+/**
+ * Your fitness from your riding (shared/analytics/fitness-model.ts), fitted to the rides in the
+ * database: your 20-minute capacity every day — and so FTP — what each ride added to it, and where
+ * the plan ahead takes it. The plan ahead is TrainerRoad's whenever there is one: this app doesn't
+ * plan your riding.
+ */
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { CURVE_DURATIONS } from '../shared/analytics/series';
+import { FITNESS_PRIOR } from '../shared/analytics/fitness-prior';
+import { capacitySeries, dailySeries, fitFitness, forecastRange, plannedBands, rideEffect, type Bands, type CapacityDay, type Day, type FitnessFit, type RideInput } from '../shared/analytics/fitness-model';
+import type { WorkoutStructure } from '../shared/types';
+import { q, thresholdsFor } from './db';
+import { ridePower } from './efforts';
+import { today } from './aggregate';
+import { planSource } from './plan-source';
+
+const iso = (d: Date) => format(d, 'yyyy-MM-dd');
+const I20 = CURVE_DURATIONS.indexOf(1200);
+
+/**
+ * Watts of FTP per watt of 20-minute capacity. The model's level is its own; what it's checked on
+ * — and what it's for — is change: what each ride added, the trend, the forecast. So its watts
+ * are anchored to the FTP every other page uses (today's), and move with the model from there.
+ */
+function ftpScale(b: Built) {
+  const now = b.cap[b.todayIndex + 1]?.capacity ?? b.cap[b.cap.length - 1]?.capacity;
+  const ftp = thresholdsFor(today()).ftp;
+  return now && ftp > 0 ? ftp / now : 0.95;
+}
+
+interface Built {
+  key: string;
+  start: string;
+  todayIndex: number;
+  days: Day[];
+  /** days with the plan's load ahead, at the completion you usually manage */
+  usual: Day[];
+  fit: FitnessFit | null;
+  cap: CapacityDay[];
+  capUsual: CapacityDay[];
+  bands: Map<number, { day: number; bands: Bands }>;
+  plan: { source: 'trainerroad' | 'calendar' | null; workouts: number; through: string | null; completion: number | null; completionWorkouts: number };
+}
+
+let memo: Built | null = null;
+
+function signature(t: string) {
+  const a = q.get("SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM activities WHERE sport = 'ride'");
+  const p = q.get('SELECT COUNT(*) AS n, MAX(id) AS m, SUM(COALESCE(planned_tss, 0)) AS s, MAX(date) AS d, SUM(activity_id IS NOT NULL) AS done FROM planned_workouts');
+  return [t, a?.n, a?.u, p?.n, p?.m, p?.s, p?.d, p?.done].join('|');
+}
+
+function build(): Built {
+  const t = today();
+  const key = signature(t);
+  if (memo?.key === key) return memo;
+  const rows = q.all<{ id: number; local_date: string; moving_time: number; np: number | null; curves: string | null }>(
+    "SELECT id, local_date, moving_time, np, curves FROM activities WHERE sport = 'ride' AND has_power = 1 ORDER BY local_date",
+  );
+  const rides = rows
+    .map((r) => ({ r, best20: r.curves ? (JSON.parse(r.curves).power?.[I20] as number | null) : null }))
+    .filter((x): x is { r: (typeof rows)[number]; best20: number } => !!x.best20 && x.best20 > 0);
+  const source = planSource();
+  const ahead = q.all<{ date: string; structure: string | null; planned_tss: number | null; planned_if: number | null }>(
+    `SELECT date, structure, planned_tss, planned_if FROM planned_workouts WHERE date >= ? AND activity_id IS NULL ${source === 'trainerroad' ? "AND source = 'trainerroad'" : ''} ORDER BY date`,
+    t,
+  );
+  const start = rides[0]?.r.local_date ?? t;
+  const through = ahead.length ? ahead[ahead.length - 1].date : null;
+  const lastDay = [t, through ?? t].sort().pop()!;
+  const n = differenceInCalendarDays(parseISO(lastDay), parseISO(start)) + 2;
+  const todayIndex = differenceInCalendarDays(parseISO(t), parseISO(start));
+  const inputs: RideInput[] = rides.map(({ r, best20 }) => ({
+    day: differenceInCalendarDays(parseISO(r.local_date), parseISO(start)),
+    seconds: r.moving_time,
+    np: r.np,
+    power: ridePower(r.id),
+    best20,
+  }));
+  const { days, ftp } = dailySeries(inputs, n);
+  const bands = new Map<number, { day: number; bands: Bands }>();
+  for (let i = 0; i < rides.length; i++) {
+    const inp = inputs[i];
+    const b = days[inp.day] ? planBandsForRide(inp, ftp[inp.day]) : ([0, 0, 0] as Bands);
+    bands.set(rides[i].r.id, { day: inp.day, bands: b });
+  }
+  // how much of TrainerRoad's (or the calendar's) plan you've ridden lately: planned TSS against what the matched rides came to
+  const past = q.all<{ planned: number; done: number | null }>(
+    `SELECT COALESCE(p.planned_tss, 0) AS planned, COALESCE(a.tss_override, a.tss) AS done FROM planned_workouts p LEFT JOIN activities a ON a.id = p.activity_id
+     WHERE p.date < ? AND p.date >= ? ${source === 'trainerroad' ? "AND p.source = 'trainerroad'" : ''}`,
+    t,
+    iso(addDays(parseISO(t), -56)),
+  );
+  const plannedPast = past.reduce((s, r) => s + r.planned, 0);
+  const completion = past.length >= 6 && plannedPast > 0 ? Math.max(0.4, Math.min(1.2, past.reduce((s, r) => s + (r.done ?? 0), 0) / plannedPast)) : null;
+  // the plan's days ahead, as written and at that completion
+  const usual: Day[] = days.map((d) => ({ ...d, bands: [...d.bands] as Bands }));
+  for (const p of ahead) {
+    const d = differenceInCalendarDays(parseISO(p.date), parseISO(start));
+    if (d < 0 || d >= n) continue;
+    // today's ride already counts if it's been done; a planned one still to do counts too
+    const b = plannedBands(p.structure ? (JSON.parse(p.structure) as WorkoutStructure) : null, p.planned_tss, p.planned_if);
+    for (let k = 0; k < 3; k++) {
+      days[d].bands[k] += b[k];
+      usual[d].bands[k] += b[k] * (completion ?? 1);
+    }
+    days[d].load += b[0] + b[1] + b[2];
+    usual[d].load += (b[0] + b[1] + b[2]) * (completion ?? 1);
+  }
+  const fit = fitFitness(days, todayIndex + 1);
+  memo = {
+    key,
+    start,
+    todayIndex,
+    days,
+    usual,
+    fit,
+    cap: fit ? capacitySeries(days, fit) : [],
+    capUsual: fit ? capacitySeries(usual, fit) : [],
+    bands,
+    plan: { source, workouts: ahead.length, through, completion, completionWorkouts: past.length },
+  };
+  return memo;
+}
+
+function planBandsForRide(r: RideInput, ftp: number): Bands {
+  // the same split dailySeries made, kept per ride for its story
+  const total = (r.seconds * ((r.np ?? 0) / ftp) ** 2) / 36;
+  const out: Bands = [0, 0, 0];
+  if (r.power && r.power.length) {
+    for (let i = 0; i < r.power.length; i++) {
+      const x = r.power[i] / ftp;
+      if (x > 0) out[x < 0.9 ? 0 : x < 1.2 ? 1 : 2] += (x * x) / 36;
+    }
+    const s = out[0] + out[1] + out[2];
+    if (s > 0 && total > 0) return out.map((v) => (v * total) / s) as Bands;
+  }
+  return out;
+}
+
+const dateOf = (b: Built, i: number) => iso(addDays(parseISO(b.start), i));
+const wattsOf = (cap: number, logPart: number) => cap - cap * Math.exp(-logPart);
+
+/** Your fitness day by day, what built it, and where the plan ahead takes it. */
+export function fitnessReport(from?: string) {
+  const b = build();
+  const t = today();
+  if (!b.fit) return null;
+  const fit = b.fit;
+  const FTP_OF_20 = ftpScale(b);
+  const nowCap = b.cap[b.todayIndex + 1] ?? b.cap[b.cap.length - 1];
+  const fromIdx = Math.max(0, from ? differenceInCalendarDays(parseISO(from), parseISO(b.start)) : b.todayIndex - 365);
+  const at = (i: number) => b.cap[Math.max(0, Math.min(b.cap.length - 1, i))].capacity;
+  const days = [];
+  for (let i = fromIdx; i < b.cap.length; i++) {
+    const c = b.cap[i];
+    const ahead = i > b.todayIndex + 1;
+    const h = i - (b.todayIndex + 1);
+    const r = ahead ? forecastRange(c.capacity, h) : null;
+    const u = ahead ? forecastRange(b.capUsual[i].capacity, h) : null;
+    days.push({
+      date: dateOf(b, i),
+      ftp: Math.round(c.capacity * FTP_OF_20 * 10) / 10,
+      // the fitness each intensity has built and the fatigue carried, in W of FTP, that morning
+      fitness: c.parts.fitness.map((p) => Math.round(wattsOf(c.capacity, p) * FTP_OF_20 * 10) / 10),
+      fatigue: Math.round(wattsOf(c.capacity, c.parts.fatigue) * FTP_OF_20 * 10) / 10,
+      best: b.days[i]?.best20 != null && i <= b.todayIndex ? Math.round(b.days[i].best20! * FTP_OF_20) : null,
+      load: Math.round(b.days[i]?.load ?? 0),
+      // the day's load below, around and above threshold (ahead: as planned)
+      bands: (b.days[i]?.bands ?? [0, 0, 0]).map((v) => Math.round(v)),
+      ...(r && u
+        ? {
+            ahead: true,
+            mid: Math.round(r.mid * FTP_OF_20),
+            lo: Math.round(r.lo * FTP_OF_20),
+            hi: Math.round(r.hi * FTP_OF_20),
+            lo80: Math.round(r.lo80 * FTP_OF_20),
+            hi80: Math.round(r.hi80 * FTP_OF_20),
+            usual: Math.round(u.mid * FTP_OF_20),
+          }
+        : {}),
+    });
+  }
+  // the rides of the last six weeks, by what they still add today
+  const since = b.todayIndex - 42;
+  const rideRows = q.all<{ id: number; local_date: string; name: string; planned: string | null; session: string | null; tss: number | null }>(
+    `SELECT a.id, a.local_date, a.name, (SELECT p.title FROM planned_workouts p WHERE p.activity_id = a.id LIMIT 1) AS planned, a.session, COALESCE(a.tss_override, a.tss) AS tss
+     FROM activities a WHERE a.sport = 'ride' AND a.has_power = 1 AND a.local_date >= ? ORDER BY a.local_date`,
+    dateOf(b, Math.max(0, since)),
+  );
+  const rides = rideRows
+    .map((r) => {
+      const x = b.bands.get(r.id);
+      if (!x) return null;
+      const e = rideEffect(fit, x.bands, nowCap.capacity);
+      const age = b.todayIndex + 1 - x.day;
+      return {
+        id: r.id,
+        date: r.local_date,
+        name: r.name,
+        plannedTitle: r.planned,
+        type: r.session ? (JSON.parse(r.session).type as string | null) : null,
+        tss: r.tss,
+        bands: x.bands.map((v) => Math.round(v)),
+        gain: Math.round(e.gain * FTP_OF_20 * 10) / 10,
+        // what's left of it this morning, fitness net of fatigue
+        now: Math.round((e.net[Math.max(0, Math.min(e.net.length - 1, age - 1))] ?? 0) * FTP_OF_20 * 10) / 10,
+      };
+    })
+    .filter(Boolean);
+  const change = (d: number) => Math.round((at(b.todayIndex + 1) - at(b.todayIndex + 1 - d)) * FTP_OF_20 * 10) / 10;
+  return {
+    today: t,
+    source: FITNESS_PRIOR.source,
+    fit: { tauFitness: fit.tauFitness, tauFatigue: fit.tauFatigue, slopes: fit.slopes, fortnight: fit.fortnight, n: fit.n },
+    now: {
+      ftp: Math.round(nowCap.capacity * FTP_OF_20 * 10) / 10,
+      capacity: Math.round(nowCap.capacity),
+      change: { 7: change(7), 28: change(28), 90: change(90) },
+      fitness: nowCap.parts.fitness.map((p) => Math.round(wattsOf(nowCap.capacity, p) * FTP_OF_20)),
+      fatigue: Math.round(wattsOf(nowCap.capacity, nowCap.parts.fatigue) * FTP_OF_20),
+      /** where the model puts you with none of the riding it remembers: its baseline */
+      base: Math.round(Math.exp(nowCap.parts.base) * FTP_OF_20),
+    },
+    plan: b.plan,
+    days,
+    rides,
+  };
+}
+
+/** What one ride did: the fitness it added, the fatigue, how each fades, and what's left of it. */
+export function activityEffect(id: number) {
+  const b = build();
+  if (!b.fit) return null;
+  const x = b.bands.get(id);
+  if (!x) return null;
+  const FTP_OF_20 = ftpScale(b);
+  const capThen = b.cap[Math.min(b.cap.length - 1, x.day + 1)].capacity;
+  const e = rideEffect(b.fit, x.bands, capThen);
+  const age = b.todayIndex + 1 - x.day;
+  const scale = (v: number) => Math.round(v * FTP_OF_20 * 10) / 10;
+  return {
+    bands: x.bands.map((v) => Math.round(v)),
+    gain: scale(e.gain),
+    fatigue: scale(e.fatigue),
+    halfLife: e.halfLife,
+    fatigueHalfLife: e.fatigueHalfLife,
+    net: e.net.map(scale),
+    share: e.share,
+    /** days since; and what's left of it now, if it's within six weeks */
+    age,
+    now: age >= 1 && age <= e.net.length ? scale(e.net[age - 1]) : null,
+    ftpThen: Math.round(capThen * FTP_OF_20),
+  };
+}
+
+/** FTP on a day ahead under the plan: as written and at your usual completion, with its range. */
+export function ftpAhead(date: string) {
+  const b = build();
+  if (!b.fit) return null;
+  const i = differenceInCalendarDays(parseISO(date), parseISO(b.start));
+  if (i < 0 || i >= b.cap.length) return null;
+  const h = i - (b.todayIndex + 1);
+  const r = forecastRange(b.cap[i].capacity, Math.max(0, h));
+  const u = forecastRange(b.capUsual[i].capacity, Math.max(0, h));
+  const FTP_OF_20 = ftpScale(b);
+  const f = (v: number) => Math.round(v * FTP_OF_20);
+  const nowCap = b.cap[b.todayIndex + 1]?.capacity ?? b.cap[b.cap.length - 1].capacity;
+  return { mid: f(r.mid), lo: f(r.lo), hi: f(r.hi), lo80: f(r.lo80), hi80: f(r.hi80), usual: f(u.mid), now: f(nowCap), ratio: r.mid / nowCap, ratioUsual: u.mid / nowCap };
+}
+
+/** The plan's daily loads ahead, as written and at your usual completion, for the PMC projection. */
+export function planLoads() {
+  const b = build();
+  const out = new Map<string, { written: number; usual: number }>();
+  for (let i = b.todayIndex; i < b.days.length; i++) {
+    const written = b.days[i].load;
+    if (written > 0 && i >= b.todayIndex) out.set(dateOf(b, i), { written, usual: b.usual[i].load });
+  }
+  return { loads: out, plan: b.plan };
+}
