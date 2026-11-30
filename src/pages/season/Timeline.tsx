@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { Flag, Plus, Sparkles, XCircle } from 'lucide-react';
+import { Flag, XCircle } from 'lucide-react';
 import type { WorkoutStructure } from '../../../shared/types';
 import type { Review, ReviewNote } from '../../../shared/analytics/review';
 import type { SessionType } from '../../../shared/analytics/session';
@@ -9,7 +9,7 @@ import { useTokens } from '../../lib/theme';
 import { useInspectLink } from '../../lib/inspect';
 import { fmtDate, fmtDuration, fmtNum } from '../../lib/format';
 import { typeColor } from '../../lib/session';
-import { scenarioColor, SCENARIO_NAMES, signed, type ScenarioId } from '../../lib/forecast';
+import { signed, wattsDelta } from '../../lib/forecast';
 import { formColor } from '../../components/charts';
 import { NoteList, ReviewHeadline } from '../../components/review';
 import { surveyFailed, surveyText, type SurveyAnswer } from '../../components/trainerroad';
@@ -42,8 +42,6 @@ export interface DayModel {
   acts: ChipAct[];
   plans: ChipPlan[];
   races: { id: number; name: string; priority: string }[];
-  /** the chosen way forward's load on a day with nothing planned */
-  target: number | null;
 }
 export interface WeekModel {
   start: string;
@@ -53,12 +51,13 @@ export interface WeekModel {
   days: DayModel[];
   done: number | null;
   planned: number;
-  target: number | null;
   hours: number | null;
   ctl: number | null;
   ctlDelta: number | null;
   tsb: number | null;
-  ramp: number | null;
+  /** FTP at the end of the week (the fitness model's; ahead, its forecast) and its change over the week */
+  ftp: number | null;
+  ftpDelta: number | null;
   review: Review | null;
   highlights: ReviewNote[];
   raceWeek: boolean;
@@ -71,37 +70,15 @@ interface Props {
   today: string;
   dayNames: string[];
   flash: string | null;
-  selected: ScenarioId;
-  editable: boolean;
-  custom: Record<string, number> | null;
-  onCustom: (week: string, tss: number) => void;
-  onAdd: (date: string) => void;
-  onMove: (id: number, date: string) => void;
   head?: ReactNode;
 }
 
 /**
  * The season as weeks, oldest at the top: each week's days with what was ridden, planned, missed
- * or raced, and what it came to — the review for the weeks behind you, the plan and where it
- * leads for the weeks ahead. Anything in it opens in the inspector; planned workouts drag to
- * another day; a free day takes a new one.
+ * or raced, and what it came to — the review and the FTP it built for the weeks behind you;
+ * TrainerRoad's plan and where it leads for the weeks ahead. Anything in it opens in the inspector.
  */
-export function Timeline({ entries, today, dayNames, flash, selected, editable, custom, onCustom, onAdd, onMove, head }: Props) {
-  const [over, setOver] = useState<string | null>(null);
-  const drop = (date: string) => ({
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes('planned')) return;
-      e.preventDefault();
-      setOver(date);
-    },
-    onDragLeave: () => setOver((x) => (x === date ? null : x)),
-    onDrop: (e: React.DragEvent) => {
-      e.preventDefault();
-      setOver(null);
-      const id = Number(e.dataTransfer.getData('planned'));
-      if (id) onMove(id, date);
-    },
-  });
+export function Timeline({ entries, today, dayNames, flash, head }: Props) {
   return (
     <div className="card overflow-clip">
       {head}
@@ -124,7 +101,7 @@ export function Timeline({ entries, today, dayNames, flash, selected, editable, 
               <span className="h-px flex-1 bg-line" />
             </div>
           ) : (
-            <Week key={e.start} w={e} today={today} flash={flash === e.start} selected={selected} editable={editable && e.when !== 'past'} custom={custom} onCustom={onCustom} onAdd={onAdd} over={over} drop={drop} />
+            <Week key={e.start} w={e} today={today} flash={flash === e.start} />
           ),
         )}
       </div>
@@ -132,7 +109,7 @@ export function Timeline({ entries, today, dayNames, flash, selected, editable, 
   );
 }
 
-function Week({ w, today, flash, selected, editable, custom, onCustom, onAdd, over, drop }: { w: WeekModel; today: string; flash: boolean; selected: ScenarioId; editable: boolean; custom: Record<string, number> | null; onCustom: (week: string, tss: number) => void; onAdd: (date: string) => void; over: string | null; drop: (date: string) => Record<string, unknown> }) {
+function Week({ w, today, flash }: { w: WeekModel; today: string; flash: boolean }) {
   const inspectLink = useInspectLink();
   const now = w.when === 'now';
   return (
@@ -156,10 +133,10 @@ function Week({ w, today, flash, selected, editable, custom, onCustom, onAdd, ov
           )}
         </Link>
         {w.days.map((d) => (
-          <Day key={d.date} d={d} today={today} selected={selected} onAdd={onAdd} over={over === d.date} drop={d.date >= today ? drop(d.date) : {}} />
+          <Day key={d.date} d={d} today={today} />
         ))}
         <div className="border-l border-line px-4 py-3">
-          <Summary w={w} selected={selected} editable={editable} custom={custom} onCustom={onCustom} />
+          <Summary w={w} />
         </div>
       </div>
       {w.when !== 'ahead' && w.highlights.length > 0 && (
@@ -183,16 +160,16 @@ function Week({ w, today, flash, selected, editable, custom, onCustom, onAdd, ov
             </div>
           </Link>
           <div className="shrink-0 text-right">
-            <SummaryCompact w={w} selected={selected} editable={editable} custom={custom} onCustom={onCustom} />
+            <SummaryCompact w={w} />
           </div>
         </div>
         <div className="space-y-px px-2 pb-2">
           {w.days
-            .filter((d) => d.acts.length || d.plans.length || d.races.length || d.target || d.date === today)
+            .filter((d) => d.acts.length || d.plans.length || d.races.length || d.date === today)
             .map((d) => (
-              <DayLine key={d.date} d={d} today={today} selected={selected} onAdd={onAdd} />
+              <DayLine key={d.date} d={d} today={today} />
             ))}
-          {w.days.every((d) => !d.acts.length && !d.plans.length && !d.races.length && !d.target && d.date !== today) && <p className="px-2 pb-1 text-[12px] text-muted">{w.when === 'past' ? 'No training.' : 'Nothing planned yet.'}</p>}
+          {w.days.every((d) => !d.acts.length && !d.plans.length && !d.races.length && d.date !== today) && <p className="px-2 pb-1 text-[12px] text-muted">{w.when === 'past' ? 'No training.' : 'Nothing planned.'}</p>}
         </div>
       </div>
     </section>
@@ -205,24 +182,18 @@ const weeksAway = (start: string, today: string) => {
   return n <= 1 ? 'Next week' : `In ${n} weeks`;
 };
 
-function Day({ d, today, selected, onAdd, over, drop }: { d: DayModel; today: string; selected: ScenarioId; onAdd: (date: string) => void; over: boolean; drop: Record<string, unknown> }) {
+function Day({ d, today }: { d: DayModel; today: string }) {
   const inspectLink = useInspectLink();
   const isToday = d.date === today;
-  const ahead = d.date >= today;
   return (
-    <div {...drop} className={clsx('group/day relative flex min-h-[104px] min-w-0 flex-col border-l border-line p-1.5 transition-colors', over && 'bg-accent-soft', isToday && 'bg-accent-soft/70')}>
+    <div className={clsx('relative flex min-h-[104px] min-w-0 flex-col border-l border-line p-1.5', isToday && 'bg-accent-soft/70')}>
       <div className="mb-1 flex items-center justify-between px-1">
         <Link {...inspectLink('d', d.date)} className={clsx('tnum rounded-md text-[11.5px] font-semibold hover:text-accent', isToday ? 'flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-white hover:text-white' : 'text-muted')} aria-label={fmtDate(d.date, 'EEEE d MMMM')}>
           {fmtDate(d.date, 'd')}
         </Link>
-        {ahead && (
-          <button type="button" onClick={() => onAdd(d.date)} className="rounded-md p-0.5 text-muted opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-surface-3 hover:text-ink focus:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Add to ${fmtDate(d.date, 'EEEE d MMMM')}`} title="Add a workout or race">
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        )}
       </div>
       <div className="flex flex-1 flex-col gap-1">
-        <Chips d={d} today={today} selected={selected} />
+        <Chips d={d} />
         {/* the rest of the cell opens the day */}
         <Link {...inspectLink('d', d.date)} className="min-h-3 flex-1 rounded-md" aria-hidden tabIndex={-1} />
       </div>
@@ -230,29 +201,22 @@ function Day({ d, today, selected, onAdd, over, drop }: { d: DayModel; today: st
   );
 }
 
-function DayLine({ d, today, selected, onAdd }: { d: DayModel; today: string; selected: ScenarioId; onAdd: (date: string) => void }) {
+function DayLine({ d, today }: { d: DayModel; today: string }) {
   const inspectLink = useInspectLink();
   const isToday = d.date === today;
-  const empty = !d.acts.length && !d.plans.length && !d.races.length && !d.target;
+  const empty = !d.acts.length && !d.plans.length && !d.races.length;
   return (
     <div className={clsx('flex gap-2.5 rounded-xl px-2 py-1.5', isToday && 'bg-accent-soft/70')}>
       <Link {...inspectLink('d', d.date)} className="w-10 shrink-0 pt-1 text-center">
         <div className={clsx('text-[10px] font-semibold uppercase', isToday ? 'text-accent' : 'text-muted')}>{fmtDate(d.date, 'EEE')}</div>
         <div className="tnum text-[14px] leading-tight font-semibold">{fmtDate(d.date, 'd')}</div>
       </Link>
-      <div className="min-w-0 flex-1 space-y-1 py-0.5">
-        {empty ? <div className="py-1.5 text-[12px] text-muted">{d.date < today ? 'Rest' : 'Nothing planned'}</div> : <Chips d={d} today={today} selected={selected} wide />}
-      </div>
-      {d.date >= today && (
-        <button type="button" onClick={() => onAdd(d.date)} className="self-start rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Add to ${fmtDate(d.date, 'EEEE d MMMM')}`}>
-          <Plus className="h-4 w-4" />
-        </button>
-      )}
+      <div className="min-w-0 flex-1 space-y-1 py-0.5">{empty ? <div className="py-1.5 text-[12px] text-muted">{d.date < today ? 'Rest' : 'Nothing planned'}</div> : <Chips d={d} wide />}</div>
     </div>
   );
 }
 
-function Chips({ d, today, selected, wide = false }: { d: DayModel; today: string; selected: ScenarioId; wide?: boolean }) {
+function Chips({ d, wide = false }: { d: DayModel; wide?: boolean }) {
   const t = useTokens();
   const inspectLink = useInspectLink();
   return (
@@ -285,83 +249,69 @@ function Chips({ d, today, selected, wide = false }: { d: DayModel; today: strin
           </Link>
         );
       })}
-      {d.plans.map((p) => {
-        const movable = !p.followed && !p.missed && d.date >= today;
-        return (
-          <Link
-            key={p.id}
-            {...inspectLink('p', p.id)}
-            draggable={movable}
-            onDragStart={movable ? (e) => e.dataTransfer.setData('planned', String(p.id)) : undefined}
-            className={clsx('block rounded-lg border border-dashed px-1.5 py-1 transition-colors hover:bg-surface-2', p.missed ? 'border-critical/50 opacity-75' : 'border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
-            title={p.missed ? 'Planned, not done' : p.followed ? 'Planned in TrainerRoad' : 'Planned · drag to move'}
-          >
-            <div className="flex items-center gap-1">
-              {p.missed ? <XCircle className="h-3 w-3 shrink-0 text-critical" /> : <SportIcon sport={p.sport as never} className="h-3 w-3" colored={false} />}
-              <span className={clsx('truncate font-medium', p.missed ? 'text-ink-2 line-through decoration-critical/40' : 'text-ink-2', wide ? 'text-[13px]' : 'text-[11.5px]')}>{p.title}</span>
-            </div>
-            <div className={clsx('tnum truncate text-muted', wide ? 'text-[11.5px]' : 'text-[10.5px]')}>
-              {[p.missed ? 'missed' : null, p.duration ? fmtDuration(p.duration, { short: true }) : null, p.tss != null ? `${fmtNum(p.tss)} TSS` : null].filter(Boolean).join(' · ')}
-            </div>
-          </Link>
-        );
-      })}
-      {d.target != null && d.target >= 10 && selected !== 'planned' && (
-        <div className="rounded-lg border border-dotted px-1.5 py-1" style={{ borderColor: scenarioColor(t, selected) }} title={`${SCENARIO_NAMES[selected]}: about ${Math.round(d.target)} TSS on this free day`}>
+      {d.plans.map((p) => (
+        <Link
+          key={p.id}
+          {...inspectLink('p', p.id)}
+          className={clsx('block rounded-lg border border-dashed px-1.5 py-1 transition-colors hover:bg-surface-2', p.missed ? 'border-critical/50 opacity-75' : 'border-line-strong')}
+          title={p.missed ? 'Planned, not done' : p.followed ? 'Planned in TrainerRoad' : 'Planned'}
+        >
           <div className="flex items-center gap-1">
-            <Sparkles className="h-3 w-3 shrink-0" style={{ color: scenarioColor(t, selected) }} />
-            <span className={clsx('tnum truncate font-medium text-ink-2', wide ? 'text-[13px]' : 'text-[11.5px]')}>≈ {Math.round(d.target / 5) * 5} TSS</span>
+            {p.missed ? <XCircle className="h-3 w-3 shrink-0 text-critical" /> : <SportIcon sport={p.sport as never} className="h-3 w-3" colored={false} />}
+            <span className={clsx('truncate font-medium', p.missed ? 'text-ink-2 line-through decoration-critical/40' : 'text-ink-2', wide ? 'text-[13px]' : 'text-[11.5px]')}>{p.title}</span>
           </div>
-          <div className={clsx('truncate text-muted', wide ? 'text-[11.5px]' : 'text-[10.5px]')}>{SCENARIO_NAMES[selected].toLowerCase()}</div>
-        </div>
-      )}
+          <div className={clsx('tnum truncate text-muted', wide ? 'text-[11.5px]' : 'text-[10.5px]')}>
+            {[p.missed ? 'missed' : null, p.duration ? fmtDuration(p.duration, { short: true }) : null, p.tss != null ? `${fmtNum(p.tss)} TSS` : null].filter(Boolean).join(' · ')}
+          </div>
+        </Link>
+      ))}
     </>
   );
 }
 
-/** What a week came to — or, ahead, what it's meant to and where it leaves you. */
-function Summary({ w, selected, editable, custom, onCustom }: { w: WeekModel; selected: ScenarioId; editable: boolean; custom: Record<string, number> | null; onCustom: (week: string, tss: number) => void }) {
+/** The week's FTP, as the fitness model has it: where it ended (or, ahead, is forecast to) and its change. */
+function FtpLine({ w, className }: { w: WeekModel; className?: string }) {
   const t = useTokens();
-  const goal = w.target ?? (w.planned || null);
+  if (w.ftp == null) return null;
+  const d = w.ftpDelta;
+  return (
+    <div className={clsx('tnum flex items-center gap-1.5 text-[11.5px] text-ink-2', className)} title={w.when === 'ahead' ? 'FTP forecast for the end of the week, riding the plan' : 'FTP at the end of the week, from the fitness model'}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: t.power }} />
+      FTP {w.when === 'ahead' ? '≈ ' : ''}
+      {Math.round(w.ftp)}
+      {d != null && <span className={clsx(d >= 0.5 ? 'text-good-text' : d <= -0.5 ? 'text-serious' : 'text-muted')}>{wattsDelta(d, Math.abs(d) < 10 ? 1 : 0)}</span>}
+    </div>
+  );
+}
+
+/** What a week came to — or, ahead, what TrainerRoad has in it and where it leaves you. */
+function Summary({ w }: { w: WeekModel }) {
+  const t = useTokens();
+  const goal = w.planned || null;
   const shown = w.when === 'ahead' ? null : w.done;
   const pct = goal && shown != null ? Math.min(100, (shown / goal) * 100) : null;
   return (
     <div className="flex h-full flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         {w.when === 'ahead' ? (
-          editable && custom ? (
-            <label className="flex items-baseline gap-1.5">
-              <input
-                type="number"
-                inputMode="numeric"
-                step={10}
-                min={0}
-                value={custom[w.start] ?? Math.round(w.target ?? 0)}
-                onChange={(e) => onCustom(w.start, Math.max(0, Number(e.target.value) || 0))}
-                className="tnum h-7 w-20 rounded-lg border border-line bg-surface px-2 text-right text-[14px] font-semibold focus:border-accent focus:outline-none"
-                aria-label={`Your load for the week of ${fmtDate(w.start, 'd MMM')}`}
-              />
-              <span className="text-[11px] text-muted">TSS</span>
-            </label>
-          ) : (
-            <span className="figure text-[20px]">
-              {goal != null ? Math.round(goal) : '–'}
-              <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">{w.target != null && selected !== 'planned' ? 'target' : 'planned'}</span>
-            </span>
-          )
+          <span className="figure text-[20px]">
+            {goal != null ? Math.round(goal) : '–'}
+            <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">{goal != null ? 'planned' : 'nothing planned'}</span>
+          </span>
         ) : (
           <span className="figure text-[20px]">
             {shown != null ? Math.round(shown) : '–'}
             {goal ? <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">/ {Math.round(goal)}</span> : <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">TSS</span>}
           </span>
         )}
-        {w.hours != null && <span className="tnum text-[11px] text-muted">{w.hours.toFixed(1)} h</span>}
+        {w.hours != null && w.hours > 0 && <span className="tnum text-[11px] text-muted">{w.hours.toFixed(1)} h</span>}
       </div>
       {pct != null && (
         <div className="h-1 overflow-hidden rounded-full bg-surface-3">
           <div className="h-full rounded-full" style={{ width: `${pct}%`, background: shown! / goal! > 1.2 ? t.warning : t.ink2 }} />
         </div>
       )}
+      <FtpLine w={w} />
       {w.ctl != null && (
         <div className="tnum flex items-center gap-1.5 text-[11.5px] text-ink-2">
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: t.ctl }} />
@@ -381,27 +331,15 @@ function Summary({ w, selected, editable, custom, onCustom }: { w: WeekModel; se
   );
 }
 
-function SummaryCompact({ w, selected, editable, custom, onCustom }: { w: WeekModel; selected: ScenarioId; editable: boolean; custom: Record<string, number> | null; onCustom: (week: string, tss: number) => void }) {
-  const goal = w.target ?? (w.planned || null);
-  if (w.when === 'ahead' && editable && custom)
-    return (
-      <input
-        type="number"
-        inputMode="numeric"
-        step={10}
-        min={0}
-        value={custom[w.start] ?? Math.round(w.target ?? 0)}
-        onChange={(e) => onCustom(w.start, Math.max(0, Number(e.target.value) || 0))}
-        className="tnum h-8 w-20 rounded-lg border border-line bg-surface px-2 text-right text-[14px] font-semibold"
-        aria-label={`Your load for the week of ${fmtDate(w.start, 'd MMM')}`}
-      />
-    );
+function SummaryCompact({ w }: { w: WeekModel }) {
+  const goal = w.planned || null;
   return (
     <>
       <div className="figure text-[17px]">
         {w.when === 'ahead' ? (goal != null ? Math.round(goal) : '–') : w.done != null ? Math.round(w.done) : '–'}
-        <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">{w.when === 'ahead' ? (w.target != null && selected !== 'planned' ? 'target' : 'planned') : goal ? `/ ${Math.round(goal)}` : 'TSS'}</span>
+        <span className="ml-1 text-[11px] font-medium tracking-normal text-muted">{w.when === 'ahead' ? 'planned' : goal ? `/ ${Math.round(goal)}` : 'TSS'}</span>
       </div>
+      <FtpLine w={w} className="mt-0.5 justify-end !text-[11px]" />
       {w.ctl != null && (
         <div className="tnum mt-0.5 text-[11px] text-muted">
           Fitness {Math.round(w.ctl)}

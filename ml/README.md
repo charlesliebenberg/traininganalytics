@@ -1,0 +1,116 @@
+# How the fitness model was chosen
+
+The question: from the rides you've done, how much fitter does each one make you — day by day — and
+where will your FTP be in 2 to 12 weeks if you ride the plan TrainerRoad has written? This folder
+is the investigation behind the answer the app ships: data from 424 other riders and from you,
+eight kinds of model tried against each other, and the one that won, fitted in Python and ported to
+TypeScript ([`shared/analytics/fitness-model.ts`](../shared/analytics/fitness-model.ts)).
+
+Nothing here holds your data. Your history is exported to a folder you choose; the OpenData sample
+is downloaded the same way. Neither is committed.
+
+## Data
+
+- **Other riders: [GoldenCheetah OpenData](https://osf.io/6hfpz/)**, the public, anonymised
+  ride histories of GoldenCheetah users (6,613 athletes, 116 GB). A random sample of 800 athletes
+  with archives under 120 MB (seed 7) was downloaded; each archive's ride summaries were kept and
+  the 1 Hz files thrown away. 794 downloaded, and **424 riders with power and enough history
+  (1,241 rider-years)** were usable.
+- **You**: every ride with power, its 1 Hz power, best power at 1, 5, 20 and 60 minutes, plus
+  sleep, aerobic fitness and TrainerRoad's plan, exported from the app's database.
+
+Both are turned into the same daily series ([`dataset.py`](dataset.py)): each day's load (TSS),
+split by intensity against the FTP the rider *could have known that morning* (95 % of the best
+20 minutes of the 90 days before — no day sees its own future), and the day's best 20 minutes.
+
+## What's being predicted, and how it's scored
+
+**Target:** the best 20 minutes ridden in the fortnight around a day (day − 7 to day + 7, with at
+least two days of riding). **Forecasts** are made every 7 days from the riding before that day
+only, 14, 28, 56 and 84 days ahead.
+
+A fortnight of easy riding doesn't show what you can do, and no model should be blamed for that,
+so the score that matters is **in fortnights ridden near one's best** (the fortnight's best within
+5 % of the best of the 16 weeks around it): mean absolute error, %. Scored on your history, and
+on the quarter of OpenData riders (106) held out of training.
+
+## What was tried
+
+| | Off by, on average — you (2 / 4 / 8 / 12 weeks) | — 106 riders held out |
+|---|---|---|
+| **The model the app ships** (population prior + fitted to the rider, below) | **5.0 / 5.5 / 6.1 / 6.7 %** | 7.8 / 8.0 / 8.4 / 8.1 % |
+| The app's previous model (20-min capacity from long-term load) | 5.4 / 5.9 / 6.4 / 7.7 % | 8.0 / 8.7 / 10.1 / 11.1 % |
+| Best of the last 6 weeks (nothing changes) | 5.3 / 5.6 / 8.4 / 9.8 % | 5.9 / 7.1 / 9.0 / 9.9 % |
+| Gradient-boosted trees (LightGBM, 318 riders, 80th-percentile objective) | 6.2 / 7.0 / 8.7 / 9.9 % | **6.2 / 6.8 / 7.7 / 7.6 %** |
+| Recurrent network (GRU pretrained on 318 riders; for you, fine-tuned) | 7.8 / 8.6 / 10.2 / 10.8 % | 8.0 / 8.9 / 8.8 / 8.8 % |
+| Fitness–fatigue, pooled (no frontier, below) | 8.6 / 9.1 / 9.1 / 9.4 % | 8.7 / 9.2 / 9.2 / 9.1 % |
+| Pretrained time-series foundation model (Chronos-Bolt small, zero-shot) | 14.5 / 15.9 / 18.0 / 18.5 % | – |
+
+Your near-best fortnights are few (56–62 forecasts per horizon), so differences of half a
+percentage point on you are suggestive, not proof.
+
+What it showed:
+
+1. **Fine-tuning and pretrained models didn't help.** A GRU pretrained on 318 riders and then
+   fine-tuned on you, and Chronos-Bolt (a forecasting model pretrained on a large corpus of public time series), did
+   worse than simple training-load models. They learn what comes next in a series; they don't
+   know that load causes fitness, and there's too little data per rider to learn it.
+2. **Trees were the most accurate on other riders, not on you.** LightGBM trained on 318 riders
+   beat everything on the held-out ones, but was 1–3 points worse on your history, and it can't
+   say what any single ride did. The model the app ships was the most accurate on you at every
+   horizon and beat the previous model on both.
+3. **A fortnight's best measures opportunity as well as capacity.** Fitted naively, fatigue came out
+   *adding* power: riders show their best when they ride hard and often, which also makes them
+   tired. Two counts on the observation side fix it — days ridden and hard days (25 + TSS at
+   threshold or above) in the fortnight — and the model then reads your capacity at *your* kind
+   of good fortnight (for you, 7 days ridden, 5 of them hard).
+4. **Predict the frontier, not the average.** The level is the 85th percentile of the rider's
+   residuals (recent ones weighted, half-life 180 days): what you can do when you go for it.
+
+## The model
+
+For each day, log 20-minute capacity =
+
+> level + Σ over intensity *b* of slope_b × fitness_b + slope_f × fatigue + (days ridden, hard days terms)
+
+where fitness_b is the rider's TSS ridden below 90 %, at 90–120 % and above 120 % of FTP,
+each through an exponential kernel (time constant 28 or 42 days), and fatigue is all TSS through a
+short kernel (7–15 days). The slopes are learned across all 424 riders (the **prior**), then fitted
+to the rider by ridge regression *towards* the prior (strength 4, recent days weighted, half-life
+365 days) — the "pretrain on public data, fine-tune on mine" idea, in a form small enough to fit
+in the browser and explain ride by ride. Time constants are picked per rider by weighted loss, and
+fatigue isn't allowed to add power.
+
+The typical rider's response to 1,000 TSS ridden, the morning after (fitness time constant 42
+days): riding below threshold about +6 % of capacity, around threshold +5 %, above it +1 %, less
+about 1 % of fatigue that's gone in a fortnight or so. Per TSS, steady riding builds about as
+much FTP as threshold work. These are associations within riders over time, not an experiment,
+and not a training prescription.
+
+**The range** shown with every forecast is measured: the spread of log(actual / forecast) in
+near-best fortnights for riders the model hadn't learned from (4-fold cross-validation over all
+424), by horizon. Half of forecasts landed in the darker band, four in five in the lighter one.
+The app anchors the model's level to the FTP every other page uses today, so the forecast is
+centred on the model's path; the backtest's median miss (about −2 % at every horizon) is a level
+offset, which the anchoring replaces.
+
+**On all fortnights** (easy ones included), the shipped model is off by 10.2–10.5 % on you
+against the previous model's 9.7–10.2 %: it forecasts what you can do when you ride hard, not what
+an easy fortnight will happen to show.
+
+## Reproduce
+
+```bash
+pip install numpy scipy lightgbm torch chronos-forecasting
+python3 ml/opendata_list.py gc/athletes.json            # every athlete file in the OSF project
+python3 ml/opendata_fetch.py gc 800                     # a random 800 (seed 7), summaries only
+DB_PATH=data/real.db npx tsx ml/export-athlete.ts me    # your history, from the app's database
+python3 ml/dataset.py gc/rides me dataset.pkl           # both as daily series
+python3 ml/backtest.py dataset.pkl                      # persistence, previous model, fitness–fatigue, pooled, LightGBM
+python3 ml/backtest2.py dataset.pkl results2.json --chronos   # + GRU (pretrained, fine-tuned), Chronos, near-best scoring
+python3 ml/backtest3.py dataset.pkl results3.json       # frontier (quantile) versions
+python3 ml/backtest4.py dataset.pkl results4.json       # with the fortnight's riding on the observation side
+python3 ml/final.py dataset.pkl results-final.json      # the shipped model against the baselines
+python3 ml/fit_prior.py dataset.pkl shared/analytics/fitness-prior.ts   # the prior and the ranges the app ships
+python3 ml/parity_fixture.py                            # the numbers the TypeScript port is tested against
+```

@@ -1,27 +1,24 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import clsx from 'clsx';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { AlertTriangle, CalendarRange, Pencil, Trash2 } from 'lucide-react';
+import { CalendarRange, Pencil, Trash2 } from 'lucide-react';
 import type { RaceEvent } from '../../../shared/types';
 import { http, useAction, useApi } from '../../lib/api';
-import { useTokens } from '../../lib/theme';
 import { useInspectLink } from '../../lib/inspect';
 import { fmtDate, iso } from '../../lib/format';
-import { ARRIVES, SCENARIO_NAMES, scenarioColor, signed, useForecast } from '../../lib/forecast';
-import { formColor } from '../charts';
+import { useForecast } from '../../lib/forecast';
+import { PlanLine, RaceDayCompact } from '../fitness';
 import { PRIORITY_COLOR } from '../planning';
 import { Button, Field, Input, Segmented, buttonClass } from '../ui';
 import { PanelLoading, PanelMissing, PanelSection, PanelShell } from './Inspector';
 
-/** A race: when, how much it matters, and what each way of getting there brings to the start line. */
+/** A race: when, how much it matters, and what TrainerRoad's plan brings to the start line. */
 export function EventPanel({ id, onClose }: { id: number; onClose: () => void }) {
-  const t = useTokens();
   const events = useApi<RaceEvent[]>('/events');
   const e = events.data?.find((x) => x.id === id);
   const today = iso(new Date());
   const ahead = !!e && e.date > today;
-  const f = useForecast({ eventId: id, constraints: null, custom: null }, ahead);
+  const f = useForecast(id, ahead);
   const inspectLink = useInspectLink();
   const [editing, setEditing] = useState(false);
   const del = useAction(() => http(`/events/${id}`, { method: 'DELETE' }), { onSuccess: onClose, success: 'Race removed' });
@@ -30,8 +27,6 @@ export function EventPanel({ id, onClose }: { id: number; onClose: () => void })
   const days = differenceInCalendarDays(parseISO(e.date), parseISO(today));
   const followed = e.source === 'trainerroad';
   const d = f.data && f.data.race?.id === id ? f.data : null;
-  const planned = d?.scenarios.find((s) => s.id === 'planned');
-  const bestFtp = d ? Math.max(...d.scenarios.map((s) => s.race.ftp ?? -Infinity)) : null;
 
   return (
     <PanelShell
@@ -56,7 +51,7 @@ export function EventPanel({ id, onClose }: { id: number; onClose: () => void })
           {ahead && (
             <Link to={`/season?race=${e.id}`} className={buttonClass('primary')}>
               <CalendarRange className="h-4 w-4" />
-              Plan the way there
+              The way there
             </Link>
           )}
           <Link {...inspectLink('d', e.date)} className={buttonClass('secondary')}>
@@ -76,45 +71,17 @@ export function EventPanel({ id, onClose }: { id: number; onClose: () => void })
         <PanelSection title="On race day" className="mt-2" aside={f.isFetching ? <span className="text-[11px] text-muted">updating…</span> : undefined}>
           {!d ? (
             <div className="space-y-2">
-              {[0, 1, 2].map((i) => (
+              {[0, 1].map((i) => (
                 <div key={i} className="skeleton h-16" />
               ))}
             </div>
+          ) : d.raceDay ? (
+            <>
+              <RaceDayCompact d={d} />
+              <PlanLine d={d} className="mt-3" />
+            </>
           ) : (
-            <div className="space-y-2">
-              {d.scenarios.map((s) => {
-                const zone = s.race.form;
-                return (
-                  <Link key={s.id} to={`/season?race=${e.id}&s=${s.id}`} className="flex items-center gap-3 rounded-2xl border border-line p-3 hover:bg-surface-2">
-                    <span className="h-10 w-1 shrink-0 rounded-full" style={{ background: scenarioColor(t, s.id) }} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium text-ink">{SCENARIO_NAMES[s.id]}</span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: formColor(t, zone) }} />
-                        Arrives {ARRIVES[zone] ?? s.race.formLabel.toLowerCase()} · form {signed(s.race.tsb)} · fitness {Math.round(s.race.ctl)}
-                      </span>
-                    </span>
-                    {s.race.ftp != null && (
-                      <span className="shrink-0 text-right">
-                        <span className={clsx('figure block text-[20px]', s.race.ftp === bestFtp && 'text-good-text')}>{Math.round(s.race.ftp)}</span>
-                        <span className="block text-[10.5px] text-muted">W FTP</span>
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-              {planned?.warnings.map((w) => (
-                <p key={w} className="flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
-                  As planned: {w.charAt(0).toLowerCase() + w.slice(1)}
-                </p>
-              ))}
-              {d.now.ftp && (
-                <p className="pt-1 text-[12px] text-muted">
-                  Today: FTP {d.now.ftp} W, fitness {Math.round(d.now.ctl)}, form {signed(d.now.tsb)}. Each path rides your calendar forward from tomorrow; open one to see it week by week.
-                </p>
-              )}
-            </div>
+            <p className="text-[13px] text-muted">The forecast couldn’t reach this race.</p>
           )}
         </PanelSection>
       )}

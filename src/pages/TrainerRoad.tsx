@@ -157,7 +157,7 @@ function FtpCard({ f, ai, outlook }: { f: NonNullable<Insights['ftp']>; ai: Insi
       </div>
       {!f.forecasts.length && end && f.app != null && (
         <p className="mt-4 text-[13px] leading-relaxed text-ink-2">
-          AI FTP has no prediction out now{ai?.next ? `; it can run again from ${fmtDate(ai.next, 'd MMM')}` : ''}. This app’s capacity model, riding the rides planned to {fmtDate(end.date, 'd MMM')}, expects <b className="text-ink">{end.value} W</b>
+          AI FTP has no prediction out now{ai?.next ? `; it can run again from ${fmtDate(ai.next, 'd MMM')}` : ''}. This app’s fitness model, riding TrainerRoad’s plan to {fmtDate(end.date, 'd MMM')}, expects <b className="text-ink">{end.value} W</b>
           {end.low !== end.high ? ` (${end.low}–${end.high} W)` : ''} by then, from {f.app} W now.
         </p>
       )}
@@ -166,14 +166,14 @@ function FtpCard({ f, ai, outlook }: { f: NonNullable<Insights['ftp']>; ai: Insi
           TrainerRoad predicts <b className="text-ink">{p.trainerRoad} W</b> by {fmtDate(p.date, 'EEE d MMM')}, in {p.days} days.{' '}
           {p.app != null ? (
             <>
-              This app’s capacity model, riding the load planned in the calendar until then, expects <b className="text-ink">{p.app} W</b>
-              {p.range && p.range[0] !== p.range[1] ? ` (${p.range[0]}–${p.range[1]} W across its plausible fits)` : ''}
+              This app’s fitness model, riding TrainerRoad’s plan until then, expects <b className="text-ink">{p.app} W</b>
+              {p.range && p.range[0] !== p.range[1] ? ` (likely ${p.range[0]}–${p.range[1]} W)` : ''}
               {Math.abs(p.trainerRoad - p.app) < 1 ? ': the same.' : `: TrainerRoad’s is ${Math.abs(Math.round(p.trainerRoad - p.app))} W ${p.trainerRoad > p.app ? 'higher' : 'lower'}.`}
             </>
           ) : (
-            'This app’s capacity model can’t say: it needs a riding history where load has moved your 20-minute power.'
+            'This app’s fitness model can’t say: the day is beyond the plan it rides, or there are too few rides with power to learn from.'
           )}
-          {f.plannedThrough && f.plannedThrough < p.date ? ` The rides planned in the calendar run out on ${fmtDate(f.plannedThrough, 'd MMM')}; after that the forecast counts no riding.` : ''}
+          {f.plannedThrough && f.plannedThrough < p.date ? ` TrainerRoad’s plan runs out on ${fmtDate(f.plannedThrough, 'd MMM')}; after that the forecast counts no riding.` : ''}
         </p>
       ))}
       <div className="mt-4">
@@ -373,7 +373,7 @@ export function TrainerRoad() {
           : 'TrainerRoad hasn’t been read yet. The first sync runs within the hour.';
     const features = [
       ['FTP, side by side', 'TrainerRoad’s FTP and AI FTP Detection against this app’s daily estimate, and how closely they agree'],
-      ['Its forecast and ours', 'Where TrainerRoad predicts your FTP by a date, beside this app’s capacity model riding the same plan'],
+      ['Its forecast and ours', 'Where TrainerRoad predicts your FTP by a date, beside this app’s fitness model riding the same plan'],
       ['Progression levels', 'Your levels by zone, where the plan expects them, and what accepting a detected FTP would do'],
       ['How rides felt', 'TrainerRoad’s TSS beside this app’s, with your post-ride survey on each activity'],
     ];

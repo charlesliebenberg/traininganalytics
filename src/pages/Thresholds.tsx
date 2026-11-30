@@ -73,7 +73,7 @@ function HistoryChart({ sport, data, series, timeline, selected, onSelect, outlo
     if (manualPts.length) manualPts.push([X(lastDate), manualPts[manualPts.length - 1][1]]);
     const sel = s.find((e) => e.date === selected);
     // beside this app's FTP, never in it: TrainerRoad's own (its current stretch) and AI FTP's
-    // prediction, and this app's own outlook, its capacity model riding the rides planned
+    // prediction, and this app's own outlook, its fitness model riding TrainerRoad's plan
     const todayIso = iso(new Date());
     const tr = sport === 'ride' ? outlook?.ftp.trainerRoad : null;
     const trHist = (tr?.history ?? []).filter((p) => p.date >= firstDate);
@@ -468,7 +468,7 @@ function SportThresholds({ sport, tabs }: { sport: ThresholdSport; tabs: ReactNo
             </div>
           </div>
 
-          <Card title="History" subtitle={`Applied value (used for zones and TSS on that date), the raw fit for each day's window, and your manual setting.${sport === 'ride' && outlook.data?.ftp.app?.path.length ? ' Dashed: where this app’s capacity model takes it, riding the rides planned.' : ''}${sport === 'ride' && outlook.data?.ftp.trainerRoad ? ' TrainerRoad’s own FTP is drawn beside it, for comparison only: it never sets this app’s.' : ''} Breaks of 3+ months without activities are collapsed. Click anywhere, or use the timeline below, to inspect an estimate.`}>
+          <Card title="History" subtitle={`Applied value (used for zones and TSS on that date), the raw fit for each day's window, and your manual setting.${sport === 'ride' && outlook.data?.ftp.app?.path.length ? ' Dashed: where this app’s fitness model takes it, riding TrainerRoad’s plan.' : ''}${sport === 'ride' && outlook.data?.ftp.trainerRoad ? ' TrainerRoad’s own FTP is drawn beside it, for comparison only: it never sets this app’s.' : ''} Breaks of 3+ months without activities are collapsed. Click anywhere, or use the timeline below, to inspect an estimate.`}>
             <HistoryChart sport={sport} data={data} series={series} timeline={timeline} selected={sel} onSelect={setSelected} outlook={outlook.data} />
           </Card>
 

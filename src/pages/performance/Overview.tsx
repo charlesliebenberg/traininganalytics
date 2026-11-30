@@ -7,7 +7,7 @@ import { qs, useApi } from '../../lib/api';
 import { alpha, useTokens } from '../../lib/theme';
 import { useInspectLink } from '../../lib/inspect';
 import { fmtDate, fmtDistance, fmtElevation, fmtNum, iso } from '../../lib/format';
-import { useForecast } from '../../lib/forecast';
+import { useFitness, useForecast, wattsDelta } from '../../lib/forecast';
 import { Chart, axisStyle, tipRow, tooltipStyle, valueAxis } from '../../components/Chart';
 import { AerobicChart, outText, type AerobicTrendData } from '../../components/insights';
 import { usePlanOutlook } from '../../components/plan';
@@ -45,7 +45,8 @@ export function Overview() {
   const peaks = useApi<{ peaks: PeakCard[]; now: ComebackNow }>('/comeback/overview');
   const records = useApi<RecordsData>('/records');
   const outlook = usePlanOutlook();
-  const f = useForecast({ eventId: null, constraints: null, custom: null });
+  const f = useForecast();
+  const fit = useFitness();
   const inspectLink = useInspectLink();
 
   const cur = th.data?.current;
@@ -56,8 +57,8 @@ export function Overview() {
   const ago = [...pts].reverse().find((p) => p.date <= from90);
   const delta = ftp && ago ? ftp - ago.ftp : null;
   const tr = outlook.data?.ftp.trainerRoad;
-  const race = f.data?.race ? f.data : null;
-  const raceFtps = race ? race.scenarios.map((s) => s.race.ftp).filter((v): v is number => v != null) : [];
+  const race = f.data?.race && f.data.raceDay ? { name: f.data.race.name, ...f.data.raceDay.written } : null;
+  const trend = fit.data?.now.change['28'] ?? null;
   const peak = peaks.data?.peaks[0];
   const nowFtp = peaks.data?.now.ftp ?? ftp;
 
@@ -101,9 +102,16 @@ export function Overview() {
                 TrainerRoad says {tr.now} W
               </span>
             )}
-            {race && raceFtps.length > 0 && (
-              <Link to="/season" className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-line ring-inset hover:text-ink">
-                {race.race!.name}: {Math.round(Math.min(...raceFtps))}–{Math.round(Math.max(...raceFtps))} W
+            {trend != null && (
+              <Link to="/performance/fitness" className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-line ring-inset hover:text-ink" title="The fitness model: the FTP your riding has built, day by day">
+                <span className="h-2 w-2 rounded-full" style={{ background: t.power }} />
+                From your riding: {wattsDelta(trend, Math.abs(trend) < 10 ? 1 : 0)} in 4 weeks
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+            {race?.ftp != null && (
+              <Link to="/season" className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-line ring-inset hover:text-ink" title="Riding TrainerRoad’s plan">
+                {race.name}: ≈ {race.ftp} W{race.lo != null && race.hi != null ? ` (${race.lo}–${race.hi})` : ''}
                 <ArrowRight className="h-3 w-3" />
               </Link>
             )}

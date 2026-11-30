@@ -1,13 +1,12 @@
 import { addDays, differenceInCalendarDays, format, parseISO, startOfMonth, subDays, subMonths } from 'date-fns';
-import type { PmcPoint, SeasonPlanConfig } from '../shared/types';
+import type { PmcPoint } from '../shared/types';
 import { byEffortDate, classifySession, detectPeaks, effortDate, summarizeBuild } from '../shared/analytics/comeback';
-import { capacityAt, daysToTarget, fitCapacity, informative, ltlSeries, projectCapacity, type CapacityDay, type CapacityModel } from '../shared/analytics/capacity';
+import { capacityAt, fitCapacity, informative, ltlSeries, projectCapacity, type CapacityDay, type CapacityModel } from '../shared/analytics/capacity';
 import { compareHrProfiles, hrProfile, type HrBins } from '../shared/analytics/hrprofile';
 import { activityHrBins } from './windows';
 import { aerobicThenNow } from './aerobic';
-import { generateSeasonPlan } from '../shared/analytics/plan';
 import { CURVE_DURATIONS } from '../shared/analytics/series';
-import { ACTIVITY_LIST_COLUMNS, getPreferences, getSetting, listThresholds, q, rowToActivity, setSetting, thresholdsFor } from './db';
+import { ACTIVITY_LIST_COLUMNS, getSetting, listThresholds, q, rowToActivity, setSetting, thresholdsFor } from './db';
 import { curvesInRange, firstActivityDate, pmc } from './aggregate';
 import { estimateOn, storedSeries } from './estimates';
 
@@ -600,136 +599,3 @@ export function compare(date: string) {
   };
 }
 
-// ---------- the way back ----------
-
-export interface ComebackRequest {
-  /** the weekly load to build to and then hold (TSS) */
-  weeklyTss: number;
-  /** the peak to get back to: each plausible model aims at its own capacity then */
-  peak?: string;
-  /** else one capacity for every model: 20-min power (W) */
-  targetCapacity?: number;
-  initialRamp: number;
-  maxRamp: number;
-  pattern: SeasonPlanConfig['pattern'];
-  mix?: SeasonPlanConfig['mix'];
-  tssPerHour?: number;
-}
-
-const MAX_PLAN_WEEKS = 104;
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-/** A number from a request, or the default when it's missing or not a number. */
-const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-
-/**
- * A fitness-goal plan (no race taper) that ramps to the requested weekly load and holds it
- * until the capacity model says the target is reached. Capacity along the way comes from
- * every plausible time constant, so the arrival is a range of dates rather than one.
- */
-export function planPreview(r: ComebackRequest) {
-  const map = pmcMap();
-  const nowPt = map.get(today()) ?? [...map.values()].pop();
-  const startCtl = Math.round(nowPt?.ctl ?? 20);
-  const startAtl = Math.round(nowPt?.atl ?? 20);
-  const prefs = getPreferences();
-  const h = history();
-  const m = h.model;
-  // the gentle first month is for coming back from a break, not for someone already riding regularly
-  const ridingMonths = consistentMonths(today());
-  const gentle = ridingMonths < 3;
-  // what the page sends, kept to what the planner can build
-  const weeklyTss = clamp(num(r.weeklyTss, 500), 70, 1500);
-  const maxRamp = clamp(num(r.maxRamp, 5), 1, 12);
-  const initialRamp = clamp(num(r.initialRamp, 3), 0.5, maxRamp);
-  const pattern = (['2:1', '3:1', '4:1'] as const).find((p) => p === r.pattern) ?? '3:1';
-  const tph = clamp(num(r.tssPerHour, 60), 35, 90);
-  const mix =
-    r.mix && [r.mix.quality, r.mix.vo2Share, r.mix.longRides, r.mix.days].every((x) => typeof x === 'number' && Number.isFinite(x))
-      ? { quality: clamp(r.mix.quality, 0, 5), vo2Share: clamp(r.mix.vo2Share, 0, 1), longRides: clamp(r.mix.longRides, 0, 3), days: clamp(r.mix.days, 1, 7) }
-      : undefined;
-  const base: SeasonPlanConfig = {
-    startDate: today(),
-    raceDate: today(),
-    startCtl,
-    startAtl,
-    targetCtl: weeklyTss / 7,
-    maxRamp,
-    initialRamp: gentle ? initialRamp : undefined,
-    initialWeeks: gentle ? 4 : 0,
-    pattern,
-    taperWeeks: 0,
-    // the load is the limit here; leave room for harder phases
-    maxWeeklyHours: Math.ceil((weeklyTss / tph) * 1.4),
-    sport: 'ride',
-    goal: 'fitness',
-    mix,
-    tssPerHour: tph,
-  };
-  const n = h.days.length;
-  const fits = m ? m.fits.filter((f) => f.plausible) : [];
-  // each model's own capacity at the peak — or the one target for all
-  const peakAt = r.peak && /^\d{4}-\d{2}-\d{2}$/.test(r.peak) && n ? dayIndex(h, r.peak) : -1;
-  const targetFor = (f: { tau: number; a: number; b: number }) => (peakAt >= 0 ? capacityAt(f, ltlBefore(h, f.tau, peakAt)) : num(r.targetCapacity, NaN));
-  // capacity at the end of each planned week, per plausible time constant
-  const path = (weeks: { tss: number }[], f: { tau: number; a: number; b: number }) => {
-    let x = n ? h.ltl(f.tau)[n - 1] : 0;
-    return weeks.map((w) => {
-      for (let d = 0; d < 7; d++) x += (w.tss / 7 - x) / f.tau;
-      return { capacity: capacityAt(f, x), ltl: x };
-    });
-  };
-  const generate = (weeks: number) => {
-    const config = { ...base, raceDate: iso(addDays(new Date(), (weeks - 1) * 7)) };
-    return { config, weeks: generateSeasonPlan(config, [], prefs.ctlDays, prefs.atlDays) };
-  };
-  let plan = generate(26);
-  let reached = false;
-  if (m && Number.isFinite(targetFor(m))) {
-    for (let w = 4; w <= MAX_PLAN_WEEKS; w++) {
-      const p = generate(w);
-      const last = path(p.weeks, m).pop()!;
-      if (last.capacity >= targetFor(m)) {
-        plan = p;
-        reached = true;
-        break;
-      }
-      if (w === 52) plan = p; // not reachable: show a year of it
-    }
-  }
-  const paths = fits.map((f) => ({ f, p: path(plan.weeks, f) }));
-  const best = m ? path(plan.weeks, m) : null;
-  // when each plausible model gets there: within the plan, or by holding the load after it
-  const arrivals = paths.map(({ f, p }) => {
-    const target = targetFor(f);
-    if (!Number.isFinite(target)) return null;
-    const k = p.findIndex((x) => x.capacity >= target);
-    if (k >= 0) return iso(addDays(parseISO(plan.weeks[k].weekStart), 6));
-    const more = daysToTarget(f, f.tau, p[p.length - 1].ltl, weeklyTss / 7, target);
-    return Number.isFinite(more) && more < 3 * 365 ? iso(addDays(parseISO(plan.weeks[plan.weeks.length - 1].weekStart), 6 + more)) : null;
-  });
-  const known = arrivals.filter((a): a is string => !!a).sort();
-  // each model's capacity relative to its own reading of the peak, in the best model's watts:
-  // the band crosses the target when each model says it's reached
-  const scale = (f: { tau: number; a: number; b: number }) => {
-    const own = targetFor(f);
-    const main = m ? targetFor(m) : NaN;
-    return own > 0 && main > 0 ? main / own : 1;
-  };
-  return {
-    config: plan.config,
-    weeks: plan.weeks.map((w, k) => ({
-      ...w,
-      capacity: best ? Math.round(best[k].capacity) : null,
-      low: paths.length ? Math.round(Math.min(...paths.map((x) => x.p[k].capacity * scale(x.f)))) : null,
-      high: paths.length ? Math.round(Math.max(...paths.map((x) => x.p[k].capacity * scale(x.f)))) : null,
-    })),
-    reached,
-    arrival: reached ? iso(addDays(parseISO(plan.weeks[plan.weeks.length - 1].weekStart), 6)) : null,
-    arrivalRange: known.length ? [known[0], known[known.length - 1]] : null,
-    neverFor: arrivals.length - known.length,
-    gentle,
-    ridingMonths,
-    startCtl,
-    holdHours: weeklyTss / tph,
-  };
-}

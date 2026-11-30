@@ -8,7 +8,6 @@ import { normalizeStreams, type RawSamples } from '../shared/analytics/metrics';
 import { flatten, workoutMetrics, step, repeat } from '../shared/analytics/workout';
 import { gradeCostFactor } from '../shared/analytics/running';
 import { BUILTIN_WORKOUTS } from '../shared/library';
-import { generateSeasonPlan } from '../shared/analytics/plan';
 import type { Sport, Thresholds, WorkoutStructure } from '../shared/types';
 import { DEFAULT_THRESHOLDS, deleteThresholds, resetEstimateCache, q, setPreferences, transaction, upsertThresholds } from './db';
 import { saveActivity, type LapInput } from './ingest';
@@ -557,7 +556,7 @@ export async function loadDemo(onProgress?: (msg: string) => void): Promise<numb
     runThr += (3.35 + 0.006 * ctl - runThr) * 0.04;
   }
 
-  // races & a season plan for the upcoming A race
+  // races ahead
   const future = [
     { offset: 49, name: 'Autumn Classic', priority: 'A', sport: 'ride' },
     { offset: 28, name: 'Hill Climb Championship', priority: 'C', sport: 'ride' },
@@ -573,22 +572,6 @@ export async function loadDemo(onProgress?: (msg: string) => void): Promise<numb
       );
     }
   });
-  const raceDate = iso(addDays(today, 49));
-  const cfg = {
-    startDate: iso(today),
-    raceDate,
-    startCtl: Math.round(ctl),
-    startAtl: Math.round(atl),
-    targetCtl: Math.round(ctl + 14),
-    maxRamp: 5,
-    pattern: '3:1' as const,
-    taperWeeks: 2,
-    maxWeeklyHours: 14,
-    sport: 'ride' as const,
-  };
-  const weeks = generateSeasonPlan(cfg, [{ date: raceDate, name: 'Autumn Classic', priority: 'A' }]);
-  const ev = q.get('SELECT id FROM events WHERE date = ? AND name = ?', raceDate, 'Autumn Classic');
-  q.run("INSERT INTO season_plans(name, config, weeks, event_id) VALUES('Road to the Autumn Classic', ?, ?, ?)", JSON.stringify(cfg), JSON.stringify(weeks), ev?.id ?? null);
   q.run("INSERT INTO settings(key, value) VALUES('demo', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'");
   return count;
 }

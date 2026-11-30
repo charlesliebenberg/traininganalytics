@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Mountain } from 'lucide-react';
-import type { BuildSummary } from '../../shared/analytics/comeback';
 import { qs, useApi } from '../lib/api';
 import { Card, Empty, PageHeader, Spinner } from '../components/ui';
 import { PeakCards, PinForm } from './comeback/Peaks';
@@ -10,7 +9,6 @@ import { Gap } from './comeback/Gap';
 import { Year } from './comeback/Year';
 import { BuildSection, RecipeTable } from './comeback/Build';
 import { WayBack } from './comeback/WayBack';
-import { PlanSection } from './comeback/Plan';
 import { PlanAgainstPeak, usePlanOutlook } from '../components/plan';
 import { peakName, type Compare, type HrCompareResponse, type Months, type Overview, type Story as StoryData } from './comeback/types';
 
@@ -24,8 +22,6 @@ function Section({ title, sub, children }: { title: string; sub: string; childre
   );
 }
 
-const clampTph = (x: number) => Math.max(35, Math.min(90, x));
-
 export function Comeback() {
   const { data, isLoading } = useApi<Overview>('/comeback/overview');
   const [selected, setSelected] = useState<string | null>(null);
@@ -37,7 +33,6 @@ export function Comeback() {
   const peak = peaks.find((p) => p.date === selected) ?? best;
   const hr = useApi<HrCompareResponse>(peak ? `/comeback/hr-profile${qs({ date: peak.date })}` : null);
   const months = useApi<Months>(peak ? `/comeback/months${qs({ date: peak.date })}` : null);
-  const build = useApi<BuildSummary>(peak ? `/comeback/build${qs({ date: peak.date, weeks })}` : null);
   const cmp = useApi<Compare>(peak ? `/comeback/compare${qs({ date: peak.date })}` : null);
   const story = useApi<StoryData>(peak ? '/comeback/story' : null);
   const outlook = usePlanOutlook();
@@ -52,8 +47,6 @@ export function Comeback() {
   const ahead = (o?.weeks ?? []).filter((w) => w.when === 'ahead' && w.planned.n > 0);
   const planLoad = ahead.length ? { label: following ? 'TrainerRoad’s plan' : 'your plan', tss: ahead.reduce((s, w) => s + w.planned.rideTss, 0) / ahead.length } : null;
   const load = weeklyTss ?? 500;
-  const recentTph = data.now.weeklyHours > 0.5 ? clampTph(data.now.weeklyTss / data.now.weeklyHours) : 60;
-  const buildTph = build.data && build.data.avgHours > 1 ? clampTph(build.data.avgTss / build.data.avgHours) : null;
 
   return (
     <div>
@@ -87,10 +80,9 @@ export function Comeback() {
             {peaks.length >= 2 && <RecipeTable peaks={peaks} weeks={weeks} />}
           </Section>
 
-          <Section title="The way back" sub="How long a steady load takes to rebuild your capacity, and a plan to do it.">
+          <Section title="The way back" sub="How long a steady load takes to rebuild your capacity, and where TrainerRoad’s plan takes you against your peak.">
             <WayBack o={data} peak={peak} months={months.data} weeklyTss={load} setWeeklyTss={setWeeklyTss} planLoad={planLoad} />
             {o?.source && <PlanAgainstPeak o={o} peak={peak} planLoad={planLoad?.tss ?? null} onUse={planLoad ? () => setWeeklyTss(Math.round(planLoad.tss / 10) * 10) : undefined} />}
-            <PlanSection o={data} peak={peak} weeklyTss={load} setWeeklyTss={setWeeklyTss} mix={build.data?.mix ?? null} buildTssPerHour={buildTph} recentTssPerHour={recentTph} following={following} />
           </Section>
         </>
       )}

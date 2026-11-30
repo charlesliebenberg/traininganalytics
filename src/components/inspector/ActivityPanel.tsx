@@ -13,10 +13,12 @@ import { TrainerRoadRideStrip, type TrainerRoadRide } from '../trainerroad';
 import { MiniProfile } from '../charts';
 import { RouteThumb } from '../RouteThumb';
 import { compliance } from '../planning';
+import { RideEffectView } from '../fitness';
+import type { RideEffect } from '../../lib/forecast';
 import { Badge, SportBadge, buttonClass } from '../ui';
 import { PanelLoading, PanelMissing, PanelSection, PanelShell } from './Inspector';
 
-type Lite = ActivityDetail & { nav: { prev: number | null; next: number | null }; planned: PlannedWorkout | null; sleep: SleepRead | null; trainerRoad: TrainerRoadRide | null };
+type Lite = ActivityDetail & { nav: { prev: number | null; next: number | null }; planned: PlannedWorkout | null; sleep: SleepRead | null; trainerRoad: TrainerRoadRide | null; effect: RideEffect | null };
 
 /** A ride (or run, or swim) at a glance: its numbers, what it says, and how it fit the plan. */
 export function ActivityPanel({ id, onClose }: { id: number; onClose: () => void }) {
@@ -109,6 +111,12 @@ export function ActivityPanel({ id, onClose }: { id: number; onClose: () => void
             </span>
           )}
         </Link>
+      )}
+
+      {a.effect && (
+        <PanelSection title="What it did to your FTP">
+          <RideEffectView e={a.effect} compact />
+        </PanelSection>
       )}
 
       {insights.data && (insights.data.aerobic || insights.data.efforts.length > 0 || insights.data.session) && (
