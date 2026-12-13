@@ -6,7 +6,7 @@
  * each scheduled workout with its intervals, and the races the plan is built around, with their
  * priority. TrainerRoad has no public API, so this is the private one, as the unofficial
  * trainerroad-cli and tp2intervals use it; it can change without notice. Without a login, the
- * calendar export's private URL (TrainerRoad → Settings → Calendar Sync) gives the workouts with
+ * calendar export's private URL (at trainerroad.com/profile/calendar-sync) gives the workouts with
  * their length, TSS, IF and description, but not their intervals.
  *
  * Every sync reads the plan from four weeks back (to match rides to) to a year ahead, and the
@@ -663,7 +663,11 @@ export function planFromCalendar(events: IcsEvent[], from: string, to: string): 
   return { from, to, workouts, races };
 }
 
+/** The web app's own calendar page (trainerroad.com/app/calendar/…) is easily taken for the feed. */
+export const isCalendarPage = (url: string) => /^https?:\/\/(www\.)?trainerroad\.com\/app\//i.test(url);
+
 async function readCalendar(from: string, to: string): Promise<ExternalPlan> {
+  if (isCalendarPage(config.trainerRoad.calendarUrl)) throw new Error('TRAINERROAD_CALENDAR_URL is TrainerRoad’s calendar page, not its feed: copy the feed’s URL from trainerroad.com/profile/calendar-sync');
   const res = await fetch(config.trainerRoad.calendarUrl, { headers: { 'user-agent': HEADERS['user-agent'], accept: 'text/calendar, */*' } });
   const text = await res.text();
   if (challenged(res, text)) throw new Blocked('the calendar export');
@@ -719,7 +723,7 @@ export async function syncTrainerRoad(): Promise<PlanChanges | null> {
     return changes;
   } catch (e) {
     // blocked with no other way in: say what would keep the plan coming
-    const msg = e instanceof Blocked && mode === 'account' && !config.trainerRoad.calendarUrl ? `${(e as Error).message}. Set TRAINERROAD_CALENDAR_URL (TrainerRoad → Settings → Calendar Sync) to keep the plan coming in meanwhile` : (e as Error).message;
+    const msg = e instanceof Blocked && mode === 'account' && !config.trainerRoad.calendarUrl ? `${(e as Error).message}. Set TRAINERROAD_CALENDAR_URL to the calendar feed’s URL from trainerroad.com/profile/calendar-sync to keep the plan coming in meanwhile` : (e as Error).message;
     q.run("INSERT INTO connections(provider, last_error) VALUES('trainerroad', ?) ON CONFLICT(provider) DO UPDATE SET last_error = excluded.last_error", msg);
     log('trainerroad', 'error', `Sync failed: ${msg}`);
     return null;

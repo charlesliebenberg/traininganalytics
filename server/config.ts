@@ -57,16 +57,32 @@ export const config = {
   /**
    * TrainerRoad, one of two ways: the account's login (the plan with each workout's intervals,
    * through the private API TrainerRoad's web app uses), or the calendar export's private URL
-   * (the plan without intervals). The login wins when both are set.
+   * (the plan without intervals). With both, the login is read first and the export is the fallback.
    */
   trainerRoad: {
     username: (env.TRAINERROAD_USERNAME ?? '').trim(),
     password: env.TRAINERROAD_PASSWORD ?? '',
-    calendarUrl: (env.TRAINERROAD_CALENDAR_URL ?? '').trim().replace(/^webcals?:\/\//i, 'https://'),
+    calendarUrl: calendarFeedUrl(env.TRAINERROAD_CALENDAR_URL ?? ''),
     /** minutes between syncs */
     syncMinutes: Math.max(15, Number(env.TRAINERROAD_SYNC_MINUTES ?? 60) || 60),
   },
 };
+
+/**
+ * TrainerRoad's calendar feed URL, however it was copied: a webcal:// address, or a calendar app's
+ * "subscribe" link around it (Google Calendar's ?cid=, Outlook's ?url=).
+ */
+export function calendarFeedUrl(raw: string): string {
+  let u = raw.trim();
+  try {
+    const p = new URL(u.replace(/^webcals?:\/\//i, 'https://'));
+    const inner = p.searchParams.get('cid') ?? p.searchParams.get('url');
+    if (inner && /^(webcals?|https?):\/\//i.test(inner)) u = inner.trim();
+  } catch {
+    // not a URL: left for the sync to say so
+  }
+  return u.replace(/^webcals?:\/\//i, 'https://');
+}
 
 export const stravaConfigured = () => !!(config.strava.clientId && config.strava.clientSecret);
 export const eightSleepConfigured = () => !!(config.eightSleep.email && config.eightSleep.password && config.eightSleep.clientId && config.eightSleep.clientSecret);
