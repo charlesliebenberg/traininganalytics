@@ -334,9 +334,10 @@ export function rideEffect(fit: FitnessFit, bands: Bands, capacity: number) {
 /**
  * A forecast's honest range on day `h` ahead: the model's spread over riders it didn't learn from,
  * in fortnights they rode near their best (log(actual / forecast) quantiles), interpolated by
- * horizon. It's centred on the model's path: the app anchors the model's level to your FTP today,
- * and the backtest's median miss is a level offset (about −2 % at every horizon, not a drift), so
- * what carries forward is the spread around the median, not the offset.
+ * horizon (7 to 28 days: nothing is forecast further). It's measured for the forecast as the app
+ * makes it, today's FTP carried forward by the model's change, and centred on that path: the median
+ * miss is a level offset (about +3 % at every horizon, not a drift), so what carries forward is the
+ * spread around it, not the offset.
  */
 export function forecastRange(capacity: number, h: number) {
   const hs = Object.keys(FITNESS_PRIOR.errors).map(Number).sort((a, b) => a - b);

@@ -1,30 +1,29 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
-import { formZone } from '../../../shared/analytics/pmc';
 import { useTokens } from '../../lib/theme';
 import { fmtDate } from '../../lib/format';
 import { ARRIVES, completionMatters, signed, wattsDelta, type ForecastData } from '../../lib/forecast';
 import { formColor } from '../../components/charts';
-import { PlanLine, RangeBar } from '../../components/fitness';
+import { BeyondNote, PlanLine, RangeBar } from '../../components/fitness';
 
 /**
- * Race day under TrainerRoad's plan: the FTP it leaves you with and how sure that is, the form you
- * arrive in, and the power that FTP carries — with what's worth knowing about the plan as it stands.
- * Without a race, the same for the end of the forecast.
+ * Where TrainerRoad's plan takes you: race day when it's within four weeks, else four weeks out
+ * (past that its planned TSS isn't final). The FTP it leaves you with and how sure that is, the
+ * form you arrive in, the power you'd show, and what's worth knowing about the plan as it stands.
  */
 export function RaceDayCard({ d }: { d: ForecastData }) {
   const t = useTokens();
-  const r = d.raceDay;
-  const last = d.ahead[d.ahead.length - 1];
-  if (!r && !last) return null;
-  const w = r ? r.written : { ctl: last.ctl, tsb: last.tsb, form: formZone(last.tsb, last.ctl).id, formLabel: formZone(last.tsb, last.ctl).label, ftp: last.ftp, lo: last.lo, hi: last.hi, lo80: last.lo80, hi80: last.hi80, p5: null, p20: null, p60: null };
-  const usual = r?.usual ?? (last.ctlUsual != null ? { ctl: last.ctlUsual, tsb: last.tsbUsual ?? 0, form: formZone(last.tsbUsual ?? 0, last.ctlUsual).id, formLabel: '', ftp: last.ftpUsual } : null);
-  const when = r ? 'on race day' : `on ${fmtDate(d.end, 'd MMM')}`;
+  const r = d.raceDay ?? d.horizon;
+  if (!r) return null;
+  const race = !!d.raceDay;
+  const w = r.written;
+  const usual = r.usual;
+  const when = race ? 'on race day' : `in ${Math.round(r.days / 7)} weeks · ${fmtDate(r.date, 'd MMM')}`;
   const now = d.now.ftp;
   const showUsual = completionMatters(d.plan?.completion) && usual;
   return (
-    <section className="card overflow-hidden" aria-label={r ? 'Race day' : 'Where the plan takes you'}>
+    <section className="card overflow-hidden" aria-label={race ? 'Race day' : 'Four weeks out'}>
       <div className="grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]">
         {/* FTP, and how sure */}
         <div className="border-b border-line p-5 lg:border-r lg:border-b-0">
@@ -54,7 +53,7 @@ export function RaceDayCard({ d }: { d: ForecastData }) {
 
         {/* form */}
         <div className="border-b border-line p-5 lg:border-r lg:border-b-0">
-          <div className="eyebrow">Form {r ? 'on race morning' : 'then'}</div>
+          <div className="eyebrow">Form {race ? 'on race morning' : 'then'}</div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="figure text-[44px] text-ink">{signed(w.tsb)}</span>
             <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
@@ -63,7 +62,7 @@ export function RaceDayCard({ d }: { d: ForecastData }) {
             </span>
           </div>
           <p className="mt-1 text-[12.5px] text-ink-2">
-            {r ? `You arrive ${ARRIVES[w.form] ?? w.formLabel.toLowerCase()}` : `${ARRIVES[w.form] ?? w.formLabel}`}, fitness {Math.round(w.ctl)} <span className="text-muted">(today {Math.round(d.now.ctl)})</span>.
+            {race ? `You arrive ${ARRIVES[w.form] ?? w.formLabel.toLowerCase()}` : `${(ARRIVES[w.form] ?? w.formLabel).replace(/^./, (c) => c.toUpperCase())}`}, fitness {Math.round(w.ctl)} <span className="text-muted">(today {Math.round(d.now.ctl)})</span>.
           </p>
           {showUsual && usual && (
             <p className="mt-2 text-[12.5px] text-muted">
@@ -72,9 +71,9 @@ export function RaceDayCard({ d }: { d: ForecastData }) {
           )}
         </div>
 
-        {/* power on the day */}
+        {/* power then */}
         <div className="p-5">
-          <div className="eyebrow">Power {r ? 'on the day' : 'then'}</div>
+          <div className="eyebrow">Power {race ? 'on the day' : 'then'}</div>
           {w.p5 != null || w.p20 != null || w.p60 != null ? (
             <dl className="mt-2.5 space-y-2">
               {(
@@ -96,15 +95,16 @@ export function RaceDayCard({ d }: { d: ForecastData }) {
               )}
             </dl>
           ) : (
-            <p className="mt-2.5 text-[12.5px] text-muted">Your power-duration curve, scaled to the FTP forecast, shows here for a race.</p>
+            <p className="mt-2.5 text-[12.5px] text-muted">Your power-duration curve, carried forward with the forecast, shows here.</p>
           )}
-          <p className="mt-2 text-[11.5px] text-muted">Your power curve now, scaled by the FTP forecast.</p>
+          <p className="mt-2 text-[11.5px] text-muted">20 minutes: what you’d show in a hard fortnight, from your recent best and the model. 5 minutes and the hour: your power curve, scaled by the FTP forecast.</p>
         </div>
       </div>
 
       {/* the plan it rides, and what to know about it */}
       <div className="space-y-2 border-t border-line bg-surface-2/40 px-5 py-3.5">
         <PlanLine d={d} />
+        {d.raceBeyond && d.race && <BeyondNote d={d} />}
         {d.notes.map((n) => (
           <p key={n} className="flex items-start gap-2 text-[12.5px] text-ink-2">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
@@ -123,7 +123,7 @@ export function HowItWorks({ d }: { d: ForecastData }) {
   return (
     <div className="grid gap-x-8 gap-y-3 text-[13px] leading-relaxed text-ink-2 md:grid-cols-2">
       <p>
-        <b className="font-semibold text-ink">The days ahead are {tr ? 'TrainerRoad’s' : 'your calendar’s'}.</b> This app doesn’t plan your riding: every workout planned{tr ? ' in TrainerRoad' : ''} is ridden forward at its planned TSS, and a day with nothing planned counts as rest.
+        <b className="font-semibold text-ink">The next four weeks are {tr ? 'TrainerRoad’s' : 'your calendar’s'}, and no more.</b> This app doesn’t plan your riding: every workout planned{tr ? ' in TrainerRoad' : ''} in the next four weeks is ridden forward at its planned TSS, and a day with nothing planned counts as rest. Past four weeks {tr ? 'TrainerRoad’s' : 'the'} planned TSS isn’t final, so the forecast stops there; a race further out comes into view four weeks before it.
       </p>
       <p>
         <b className="font-semibold text-ink">Fitness and form</b> are the same performance-management numbers as everywhere in the app, carried forward day by day.
@@ -136,7 +136,7 @@ export function HowItWorks({ d }: { d: ForecastData }) {
         </Link>
       </p>
       <p>
-        <b className="font-semibold text-ink">The range is measured, not assumed:</b> it’s how far the same model’s forecasts landed from what 424 riders it hadn’t seen then did, when they rode hard enough to show it. Not modelled: illness, heat, travel, or the extra sharpness of a taper.
+        <b className="font-semibold text-ink">The range is measured, not assumed:</b> it’s how far forecasts made this way, 1 to 4 weeks out, landed from what 424 riders the model hadn’t learned from then did, when they rode hard enough to show it. Not modelled: illness, heat, travel, or the extra sharpness of a taper.
       </p>
     </div>
   );

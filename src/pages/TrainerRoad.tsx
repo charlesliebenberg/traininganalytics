@@ -171,7 +171,7 @@ function FtpCard({ f, ai, outlook }: { f: NonNullable<Insights['ftp']>; ai: Insi
               {Math.abs(p.trainerRoad - p.app) < 1 ? ': the same.' : `: TrainerRoad’s is ${Math.abs(Math.round(p.trainerRoad - p.app))} W ${p.trainerRoad > p.app ? 'higher' : 'lower'}.`}
             </>
           ) : (
-            'This app’s fitness model can’t say: the day is beyond the plan it rides, or there are too few rides with power to learn from.'
+            p.days > 28 ? 'This app forecasts four weeks ahead at most: TrainerRoad’s planned TSS isn’t final past that.' : 'This app’s fitness model can’t say yet: it needs more rides with power to learn from.'
           )}
           {f.plannedThrough && f.plannedThrough < p.date ? ` TrainerRoad’s plan runs out on ${fmtDate(f.plannedThrough, 'd MMM')}; after that the forecast counts no riding.` : ''}
         </p>

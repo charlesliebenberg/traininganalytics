@@ -4,7 +4,7 @@ import { computePmc, dayForm, type DayForm } from '../shared/analytics/pmc';
 import { CURVE_DURATIONS } from '../shared/analytics/series';
 import { polarizationIndex } from '../shared/analytics/zones';
 import { BEST_EFFORT_DISTANCES } from '../shared/analytics/running';
-import { futurePlanClause } from './plan-source';
+import { futurePlanClause, planHorizon } from './plan-source';
 import { getPreferences, q } from './db';
 
 export const iso = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -134,7 +134,8 @@ export function firstActivityDate(sport?: string | null): string | null {
 
 /**
  * PMC from the first ever activity (so CTL is properly seeded) through `to`. Days after today
- * ride the plan's TSS (a projection); `extraPlanned` adds load to days ahead (a forecast's).
+ * ride the plan's TSS (a projection), no further than the plan's TSS is final (four weeks);
+ * `extraPlanned` adds load to days ahead (a forecast's).
  */
 export function pmc(from: string, to: string, sport?: string | null, extraPlanned?: Map<string, number>): PmcPoint[] {
   const prefs = getPreferences();
@@ -142,6 +143,9 @@ export function pmc(from: string, to: string, sport?: string | null, extraPlanne
   if (first && from < first) from = first; // "all time": start at the first activity, not year 2000
   const start = first && first < from ? first : from;
   const t = today();
+  const horizon = planHorizon(t);
+  if (to > horizon) to = horizon;
+  if (to < from) return [];
   const loads = dailyLoads(start, to, sport);
   const days = loads.map((l) => {
     const future = l.date > t;

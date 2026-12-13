@@ -4,7 +4,7 @@
  */
 import { useMemo } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Flag } from 'lucide-react';
 import { alpha, useTokens } from '../lib/theme';
 import { ARRIVES, BAND_HINT, BAND_LABEL, bandColor, completionMatters, signed, wattsDelta, type Bands, type ForecastData, type RideEffect } from '../lib/forecast';
 import { Chart, axisStyle, tipRow, tooltipStyle, valueAxis } from './Chart';
@@ -157,8 +157,9 @@ export function RideEffectView({ e, compact = false }: { e: RideEffect; compact?
  */
 export function RaceDayCompact({ d }: { d: ForecastData }) {
   const t = useTokens();
-  const r = d.raceDay;
+  const r = d.raceDay ?? d.horizon;
   if (!r) return null;
+  const race = !!d.raceDay;
   const w = r.written;
   const now = d.now.ftp;
   const usual = completionMatters(d.plan?.completion) ? r.usual : null;
@@ -166,7 +167,7 @@ export function RaceDayCompact({ d }: { d: ForecastData }) {
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <div className="text-[11.5px] text-muted">FTP on the day</div>
+          <div className="text-[11.5px] text-muted">{race ? 'FTP on the day' : `FTP in ${Math.round(r.days / 7)} weeks`}</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="figure text-[26px] text-ink">{w.ftp ?? '–'}</span>
             <span className="text-[12px] font-medium text-muted">W</span>
@@ -175,7 +176,7 @@ export function RaceDayCompact({ d }: { d: ForecastData }) {
           {w.lo != null && w.hi != null && <div className="mt-0.5 text-[11.5px] text-muted">likely {w.lo}–{w.hi} W</div>}
         </div>
         <div>
-          <div className="text-[11.5px] text-muted">Form on race morning</div>
+          <div className="text-[11.5px] text-muted">{race ? 'Form on race morning' : `Form on ${fmtDate(r.date, 'd MMM')}`}</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="figure text-[26px] text-ink">{signed(w.tsb)}</span>
             <span className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-2">
@@ -184,7 +185,8 @@ export function RaceDayCompact({ d }: { d: ForecastData }) {
             </span>
           </div>
           <div className="mt-0.5 text-[11.5px] text-muted">
-            arrives {ARRIVES[w.form] ?? w.formLabel.toLowerCase()} · fitness {Math.round(w.ctl)}
+            {race ? 'arrives ' : ''}
+            {ARRIVES[w.form] ?? w.formLabel.toLowerCase()} · fitness {Math.round(w.ctl)}
           </div>
         </div>
       </div>
@@ -194,6 +196,7 @@ export function RaceDayCompact({ d }: { d: ForecastData }) {
           At the {Math.round(d.plan!.completion! * 100)}% of the plan you usually ride: FTP {usual.ftp ?? '–'} W, form {signed(usual.tsb)}.
         </p>
       )}
+      {d.raceBeyond && d.race && <BeyondNote d={d} className="rounded-xl bg-surface-2 px-3 py-2 !text-[12px]" />}
       {d.notes.map((n) => (
         <p key={n} className="flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[12px] text-ink-2">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
@@ -213,7 +216,8 @@ export function PlanLine({ d, className }: { d: ForecastData; className?: string
     <p className={clsx('flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-ink-2', className)}>
       {tr && <TrChip />}
       <span>
-        <b className="font-semibold text-ink">{tr ? 'TrainerRoad’s plan' : 'Your calendar'}</b>: {p.workouts} workouts{p.through ? ` through ${fmtDate(p.through, 'd MMM')}` : ''}.
+        <b className="font-semibold text-ink">{tr ? 'TrainerRoad’s plan' : 'Your calendar'}</b>: {p.workouts} workout{p.workouts === 1 ? '' : 's'} in the next {Math.round(p.horizonDays / 7)} weeks
+        {p.beyond.workouts ? `, then ${p.beyond.workouts} more to ${fmtDate(p.beyond.through!, 'd MMM')} that the forecast leaves out: ${tr ? 'TrainerRoad’s' : 'their'} TSS past ${Math.round(p.horizonDays / 7)} weeks isn’t final` : ''}.
       </span>
       {p.completion != null && (
         <span className="text-muted">
@@ -234,4 +238,18 @@ export function niceBounds(values: number[], ticks = 4) {
   const hi = Math.max(...values);
   const step = [5, 10, 20, 25, 50, 100].find((s) => (hi - lo) / s <= ticks) ?? 100;
   return { min: Math.floor((lo - step * 0.25) / step) * step, max: Math.ceil((hi + step * 0.25) / step) * step, interval: step };
+}
+
+/** A race further out than the forecast goes: named, with why the forecast stops short of it. */
+export function BeyondNote({ d, className }: { d: ForecastData; className?: string }) {
+  if (!d.race || !d.raceBeyond) return null;
+  const days = Math.round((Date.parse(`${d.race.date}T00:00:00Z`) - Date.parse(`${d.today}T00:00:00Z`)) / 86400000);
+  return (
+    <p className={clsx('flex items-start gap-2 text-[12.5px] text-ink-2', className)}>
+      <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-critical" />
+      <span>
+        {d.race.name} is {days} days away, further than the forecast goes: TrainerRoad’s planned TSS is only final {Math.round(d.horizonDays / 7)} weeks ahead, so race day comes into view {fmtDate(new Date(Date.parse(`${d.race.date}T00:00:00Z`) - d.horizonDays * 86400000).toISOString().slice(0, 10), 'd MMM')}.
+      </span>
+    </p>
+  );
 }

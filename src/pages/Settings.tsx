@@ -262,11 +262,11 @@ function TrainerRoadCard() {
                 {blocked && !s.calendar && (
                   <>
                     {' '}
-                    It’s TrainerRoad’s own feed for calendar apps: copy the URL from{' '}
+                    It’s TrainerRoad’s own feed for calendar apps, on a page that isn’t in TrainerRoad’s menus:{' '}
                     <a className="text-accent hover:underline" href={CALENDAR_SYNC} target="_blank" rel="noreferrer">
-                      its Calendar Sync page
+                      trainerroad.com/profile/calendar-sync
                     </a>
-                    , add it on Render (your service → Environment) and redeploy. It brings each workout’s length, TSS and IF, without intervals; the login is still tried first at every sync.
+                    . Copy the calendar URL there (not your calendar page’s address), add it on Render (your service → Environment) and redeploy. It brings each workout’s length, TSS and IF, without intervals; the login is still tried first at every sync.
                   </>
                 )}
               </span>
@@ -303,6 +303,7 @@ function TrainerRoadCard() {
             <a className="text-accent hover:underline" href="https://www.trainerroad.com/profile/calendar-sync" target="_blank" rel="noreferrer">
               TrainerRoad’s Calendar Sync page
             </a>{' '}
+            (trainerroad.com/profile/calendar-sync, not in TrainerRoad’s menus){' '}
             into {code('TRAINERROAD_CALENDAR_URL')}. The workouts come with their length, TSS and IF, but not their intervals.
           </li>
           <li>Redeploy. The plan then syncs every hour into the calendar, the dashboard and the fitness projection, and follows TrainerRoad as it adapts.</li>

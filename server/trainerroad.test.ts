@@ -345,7 +345,8 @@ describe('TrainerRoad', () => {
     const o = planOutlook();
     expect(o.source).toBe('trainerroad');
     expect(o.race).toMatchObject({ name: 'Grafton to Inverell', priority: 'A', date: day(60) });
-    expect(o.raceDay?.days).toBe(60);
+    // sixty days out is past the four weeks TrainerRoad's planned TSS is final for: no race-day projection
+    expect(o.raceDay).toBeNull();
     // the weeks carry the planned load, the riding in it, and what was done
     const planned = o.weeks.reduce((s, w) => s + w.planned.n, 0);
     expect(planned).toBeGreaterThan(0);
@@ -354,8 +355,9 @@ describe('TrainerRoad', () => {
     expect(o.ftp.trainerRoad).toMatchObject({ now: 300, predicted: [{ date: day(21), value: 315 }] });
     expect(o.ftp.trainerRoad!.history[0].date).toBe(day(-60));
     expect(o.ftp.app?.path ?? []).toEqual([]);
-    // days before the race with nothing planned are called out
-    expect(o.unplanned.every((g) => g.days >= 4 && g.to < day(60))).toBe(true);
+    // days with nothing planned are called out, within the four weeks
+    expect(o.unplanned.every((g) => g.days >= 4 && g.to <= day(28))).toBe(true);
+    expect(o.weeks.every((w) => w.start <= day(28))).toBe(true);
   });
 
   it('reads a chart that counts in ticks, as TrainerRoad’s live one does', () => {
@@ -487,7 +489,7 @@ describe('TrainerRoad', () => {
     const before = planned();
     expect(await run()).toBeNull();
     const s = trp.trainerRoadStatus();
-    expect(s.lastError).toBe('TrainerRoad’s bot protection (Cloudflare) turned this server away at the sign-in. Set TRAINERROAD_CALENDAR_URL (TrainerRoad → Settings → Calendar Sync) to keep the plan coming in meanwhile');
+    expect(s.lastError).toBe('TrainerRoad’s bot protection (Cloudflare) turned this server away at the sign-in. Set TRAINERROAD_CALENDAR_URL to the calendar feed’s URL from trainerroad.com/profile/calendar-sync to keep the plan coming in meanwhile');
     expect(s).toMatchObject({ accountError: null, calendar: false });
     expect(planned()).toEqual(before);
     tr.blocked = false;
@@ -519,6 +521,21 @@ describe('TrainerRoad', () => {
     expect(await run()).not.toBeNull();
     expect(trp.trainerRoadStatus()).toMatchObject({ readBy: 'account', accountError: null, lastError: null });
     expect(tr.signIns).toBe(signIns);
+  });
+});
+
+describe('TrainerRoad’s calendar feed URL, however it was copied', () => {
+  it('reads webcal:// and calendar apps’ subscribe links, and tells the calendar page from the feed', async () => {
+    const { calendarFeedUrl } = await import('./config');
+    const { isCalendarPage } = await import('./providers/trainerroad');
+    const feed = 'https://www.trainerroad.com/api/calendar/ics/abc123.ics';
+    expect(calendarFeedUrl(` webcal://www.trainerroad.com/api/calendar/ics/abc123.ics `)).toBe(feed);
+    expect(calendarFeedUrl(`https://calendar.google.com/calendar/render?cid=${encodeURIComponent('webcal://www.trainerroad.com/api/calendar/ics/abc123.ics')}`)).toBe(feed);
+    expect(calendarFeedUrl(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feed)}&name=TrainerRoad`)).toBe(feed);
+    expect(calendarFeedUrl(feed)).toBe(feed);
+    expect(calendarFeedUrl('')).toBe('');
+    expect(isCalendarPage('https://www.trainerroad.com/app/calendar/someone')).toBe(true);
+    expect(isCalendarPage(feed)).toBe(false);
   });
 });
 

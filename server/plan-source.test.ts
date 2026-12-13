@@ -9,11 +9,13 @@ process.env.DB_PATH = join(dir, 'test.db');
 let db: typeof import('./db');
 let aggregate: typeof import('./aggregate');
 let source: typeof import('./plan-source');
+let forecast: typeof import('./forecast');
 
 beforeAll(async () => {
   db = await import('./db');
   aggregate = await import('./aggregate');
   source = await import('./plan-source');
+  forecast = await import('./forecast');
 });
 beforeEach(() => {
   for (const table of ['activities', 'planned_workouts', 'events']) db.q.run(`DELETE FROM ${table}`);
@@ -57,5 +59,35 @@ describe('the plan ahead is TrainerRoad’s when it plans', () => {
       { from: day(3), to: day(8), days: 6 },
       { from: day(10), to: day(11), days: 2 },
     ].filter((g) => g.days >= 4));
+  });
+});
+
+describe('the forecast looks four weeks ahead, as far as TrainerRoad’s planned TSS is final', () => {
+  const race = (n: number, name: string) => db.q.run("INSERT INTO events(date, name, sport, priority) VALUES(?, ?, 'ride', 'A')", day(n), name);
+
+  it('projects fitness and form no further than four weeks, whatever is asked', () => {
+    plan(10, 100, 'trainerroad');
+    plan(40, 100, 'trainerroad');
+    const pts = aggregate.pmc(day(0), day(60));
+    expect(pts[pts.length - 1].date).toBe(day(28));
+    expect(aggregate.pmc(day(30), day(60))).toEqual([]);
+  });
+
+  it('forecasts race day inside the four weeks, and names a race further out without one', () => {
+    plan(10, 100, 'trainerroad');
+    race(50, 'Far race');
+    const far = forecast.forecast()!;
+    expect(far).toMatchObject({ end: day(28), raceDay: null, raceBeyond: true, horizonDays: 28 });
+    expect(far.horizon?.date).toBe(day(28));
+    expect(far.ahead[far.ahead.length - 1].date).toBe(day(28));
+    // the next A race, inside the four weeks: race day itself
+    race(20, 'Near race');
+    const near = forecast.forecast()!;
+    expect(near).toMatchObject({ end: day(20), raceBeyond: false });
+    expect(near.race?.name).toBe('Near race');
+    expect(near.raceDay?.date).toBe(day(20));
+    // the far one, asked for: four weeks, and no further
+    const id = db.q.get<{ id: number }>("SELECT id FROM events WHERE name = 'Far race'")!.id;
+    expect(forecast.forecast({ eventId: id })).toMatchObject({ end: day(28), raceDay: null, raceBeyond: true });
   });
 });

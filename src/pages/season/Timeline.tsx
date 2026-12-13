@@ -71,6 +71,8 @@ interface Props {
   dayNames: string[];
   flash: string | null;
   head?: ReactNode;
+  /** after the last week: why the season stops where it does */
+  foot?: ReactNode;
 }
 
 /**
@@ -78,7 +80,7 @@ interface Props {
  * or raced, and what it came to — the review and the FTP it built for the weeks behind you;
  * TrainerRoad's plan and where it leads for the weeks ahead. Anything in it opens in the inspector.
  */
-export function Timeline({ entries, today, dayNames, flash, head }: Props) {
+export function Timeline({ entries, today, dayNames, flash, head, foot }: Props) {
   return (
     <div className="card overflow-clip">
       {head}
@@ -105,6 +107,7 @@ export function Timeline({ entries, today, dayNames, flash, head }: Props) {
           ),
         )}
       </div>
+      {foot}
     </div>
   );
 }

@@ -4,8 +4,11 @@ What the app ships (shared/analytics/fitness-prior.ts):
     own fit starts from: fitness by the intensity it was ridden at, fatigue, and how many days a
     fortnight was ridden and how many hard (the observation side: you only show what you can do
     when you ride hard)
-  - how far off the model's forecasts were, by horizon, measured on riders it didn't learn from in
-    fortnights they rode near their best — the forecast's honest uncertainty
+  - how far off the app's forecasts were, by horizon, measured on riders it didn't learn from in
+    fortnights they rode near their best — the forecast's honest uncertainty. The app anchors the
+    model to today's FTP and carries it forward by the model's change, at most four weeks (as far as
+    TrainerRoad's planned TSS is final): so that's what's measured, at 7, 14, 21 and 28 days, on an
+    anchor that fades as the app's FTP does (ml/four_weeks.py)
 
   python3 ml/fit_prior.py <dataset.pkl> shared/analytics/fitness-prior.ts
 """
@@ -15,7 +18,7 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from dataset import Athlete  # noqa: E402,F401
-from backtest import H, prepare, samples  # noqa: E402
+from backtest import prepare  # noqa: E402
 from backtest2 import near_best  # noqa: E402
 import backtest4 as b4  # noqa: E402
 
@@ -55,18 +58,20 @@ class Shipped(b4.Opportunity):
 
 
 if __name__ == "__main__":
+    import four_weeks as fw  # noqa: E402  (it imports this module: imported here, not at the top)
     b4.TAUS[:] = TAUS
     data = pickle.load(open(sys.argv[1], "rb"))
     gc = [prepare(a) for a in data["gc"]]
     rng = np.random.default_rng(7)
     order = rng.permutation(len(gc))
+    H = fw.H4
     errs = {h: [] for h in H}
     for fold in range(4):
         test = [gc[i] for i in order[fold::4]]
         train = [gc[i] for k, i in enumerate(order) if k % 4 != fold]
-        m = Shipped(b4.pooled_prior_o(train))
+        m = fw.Anchored(fw.Shipped4(b4.pooled_prior_o(train)), fw.decayed, "anchored-decay")
         for p in test:
-            for o, h in samples(p):
+            for o, h in fw.samples4(p):
                 if near_best(p, o + h):
                     errs[h].append(math.log(p.y[o + h]) - math.log(m.predict(p, o, h)))
         print(f"fold {fold}: {sum(len(v) for v in errs.values())} checked forecasts")
@@ -87,7 +92,8 @@ if __name__ == "__main__":
         " * slopes: log 20-minute capacity per 1 000 TSS of fitness ridden below 90 % of threshold,\n"
         " * at 90-120 %, above 120 %; per 1 000 TSS of fatigue (taken away); and per log(1 + days)\n"
         " * ridden and hard (25+ TSS at threshold or above) in the fortnight around the day.\n"
-        " * errors: log(actual / forecast) quantiles by horizon in days, near-best fortnights.\n"
+        " * errors: log(actual / forecast) quantiles by horizon in days (to four weeks), near-best\n"
+        " * fortnights, for the forecast as the app makes it: today's FTP carried forward by the model's change.\n"
         " */\n"
         f"export const FITNESS_PRIOR = {json.dumps(body, indent=2)} as const;\n"
     )

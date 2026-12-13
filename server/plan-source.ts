@@ -3,7 +3,15 @@
  * the days ahead are TrainerRoad's planned workouts and nothing else; without TrainerRoad, the
  * calendar's.
  */
+import { addDays, format, parseISO } from 'date-fns';
 import { q } from './db';
+
+/**
+ * How far ahead anything is projected: TrainerRoad's planned TSS is only final for the next four
+ * weeks (beyond that its workouts are placeholders), so no forecast here goes further.
+ */
+export const PLAN_HORIZON_DAYS = 28;
+export const planHorizon = (today: string) => format(addDays(parseISO(today), PLAN_HORIZON_DAYS), 'yyyy-MM-dd');
 
 export function planSource(): 'trainerroad' | 'calendar' | null {
   if (q.get("SELECT 1 AS x FROM planned_workouts WHERE source = 'trainerroad' LIMIT 1")) return 'trainerroad';

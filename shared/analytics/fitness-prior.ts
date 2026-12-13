@@ -5,7 +5,8 @@
  * slopes: log 20-minute capacity per 1 000 TSS of fitness ridden below 90 % of threshold,
  * at 90-120 %, above 120 %; per 1 000 TSS of fatigue (taken away); and per log(1 + days)
  * ridden and hard (25+ TSS at threshold or above) in the fortnight around the day.
- * errors: log(actual / forecast) quantiles by horizon in days, near-best fortnights.
+ * errors: log(actual / forecast) quantiles by horizon in days (to four weeks), near-best
+ * fortnights, for the forecast as the app makes it: today's FTP carried forward by the model's change.
  */
 export const FITNESS_PRIOR = {
   "source": "GoldenCheetah OpenData: 424 riders, 1241 rider-years",
@@ -81,37 +82,37 @@ export const FITNESS_PRIOR = {
     }
   ],
   "errors": {
+    "7": {
+      "0.1": -0.0295,
+      "0.25": -0.0014,
+      "0.5": 0.0293,
+      "0.75": 0.0699,
+      "0.9": 0.1199,
+      "n": 9882
+    },
     "14": {
-      "0.1": -0.1125,
-      "0.25": -0.0632,
-      "0.5": -0.0179,
-      "0.75": 0.0276,
-      "0.9": 0.0713,
+      "0.1": -0.0341,
+      "0.25": -0.0032,
+      "0.5": 0.0295,
+      "0.75": 0.0738,
+      "0.9": 0.1232,
       "n": 9716
     },
+    "21": {
+      "0.1": -0.0393,
+      "0.25": -0.0055,
+      "0.5": 0.0305,
+      "0.75": 0.0755,
+      "0.9": 0.1261,
+      "n": 9580
+    },
     "28": {
-      "0.1": -0.1178,
-      "0.25": -0.0658,
-      "0.5": -0.0186,
-      "0.75": 0.0281,
-      "0.9": 0.074,
+      "0.1": -0.0456,
+      "0.25": -0.0074,
+      "0.5": 0.0303,
+      "0.75": 0.0765,
+      "0.9": 0.131,
       "n": 9438
-    },
-    "56": {
-      "0.1": -0.1274,
-      "0.25": -0.0709,
-      "0.5": -0.0211,
-      "0.75": 0.0296,
-      "0.9": 0.0801,
-      "n": 8982
-    },
-    "84": {
-      "0.1": -0.1305,
-      "0.25": -0.0731,
-      "0.5": -0.0202,
-      "0.75": 0.031,
-      "0.9": 0.084,
-      "n": 8505
     }
   }
 } as const;

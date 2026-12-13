@@ -57,7 +57,8 @@ export function Overview() {
   const ago = [...pts].reverse().find((p) => p.date <= from90);
   const delta = ftp && ago ? ftp - ago.ftp : null;
   const tr = outlook.data?.ftp.trainerRoad;
-  const race = f.data?.race && f.data.raceDay ? { name: f.data.race.name, ...f.data.raceDay.written } : null;
+  // race day when it's within the four weeks forecast; else four weeks out
+  const ahead = f.data?.raceDay && f.data.race ? { name: f.data.race.name, ...f.data.raceDay.written } : f.data?.horizon ? { name: `In ${Math.round(f.data.horizon.days / 7)} weeks`, ...f.data.horizon.written } : null;
   const trend = fit.data?.now.change['28'] ?? null;
   const peak = peaks.data?.peaks[0];
   const nowFtp = peaks.data?.now.ftp ?? ftp;
@@ -109,9 +110,9 @@ export function Overview() {
                 <ArrowRight className="h-3 w-3" />
               </Link>
             )}
-            {race?.ftp != null && (
+            {ahead?.ftp != null && (
               <Link to="/season" className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-line ring-inset hover:text-ink" title="Riding TrainerRoad’s plan">
-                {race.name}: ≈ {race.ftp} W{race.lo != null && race.hi != null ? ` (${race.lo}–${race.hi})` : ''}
+                {ahead.name}: ≈ {ahead.ftp} W{ahead.lo != null && ahead.hi != null ? ` (${ahead.lo}–${ahead.hi})` : ''}
                 <ArrowRight className="h-3 w-3" />
               </Link>
             )}
