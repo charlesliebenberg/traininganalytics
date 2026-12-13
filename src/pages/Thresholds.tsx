@@ -468,7 +468,7 @@ function SportThresholds({ sport, tabs }: { sport: ThresholdSport; tabs: ReactNo
             </div>
           </div>
 
-          <Card title="History" subtitle={`Applied value (used for zones and TSS on that date), the raw fit for each day's window, and your manual setting.${sport === 'ride' && outlook.data?.ftp.app?.path.length ? ' Dashed: where this app’s fitness model takes it, riding TrainerRoad’s plan.' : ''}${sport === 'ride' && outlook.data?.ftp.trainerRoad ? ' TrainerRoad’s own FTP is drawn beside it, for comparison only: it never sets this app’s.' : ''} Breaks of 3+ months without activities are collapsed. Click anywhere, or use the timeline below, to inspect an estimate.`}>
+          <Card title="History" subtitle={`Applied value (used for zones and TSS on that date), the raw fit for each day's window, and your manual setting.${sport === 'ride' && outlook.data?.ftp.app?.path.length ? ' Dashed: where this app’s fitness model takes it over the next four weeks, riding TrainerRoad’s plan.' : ''}${sport === 'ride' && outlook.data?.ftp.trainerRoad ? ' TrainerRoad’s own FTP is drawn beside it, for comparison only: it never sets this app’s.' : ''} Breaks of 3+ months without activities are collapsed. Click anywhere, or use the timeline below, to inspect an estimate.`}>
             <HistoryChart sport={sport} data={data} series={series} timeline={timeline} selected={sel} onSelect={setSelected} outlook={outlook.data} />
           </Card>
 

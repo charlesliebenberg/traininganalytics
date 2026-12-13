@@ -12,7 +12,7 @@ import type { WorkoutStructure } from '../shared/types';
 import { q, thresholdsFor } from './db';
 import { ridePower } from './efforts';
 import { today } from './aggregate';
-import { planSource } from './plan-source';
+import { planHorizon, planSource, PLAN_HORIZON_DAYS } from './plan-source';
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 const I20 = CURVE_DURATIONS.indexOf(1200);
@@ -39,7 +39,19 @@ interface Built {
   cap: CapacityDay[];
   capUsual: CapacityDay[];
   bands: Map<number, { day: number; bands: Bands }>;
-  plan: { source: 'trainerroad' | 'calendar' | null; workouts: number; through: string | null; completion: number | null; completionWorkouts: number };
+  plan: {
+    source: 'trainerroad' | 'calendar' | null;
+    /** workouts planned from today to the horizon, and the last day with one */
+    workouts: number;
+    through: string | null;
+    /** as far as the forecast goes: four weeks, as far as the plan's TSS is final */
+    horizon: string;
+    horizonDays: number;
+    /** what the plan has after the horizon, not used: its TSS isn't final */
+    beyond: { workouts: number; through: string | null };
+    completion: number | null;
+    completionWorkouts: number;
+  };
 }
 
 let memo: Built | null = null;
@@ -61,14 +73,21 @@ function build(): Built {
     .map((r) => ({ r, best20: r.curves ? (JSON.parse(r.curves).power?.[I20] as number | null) : null }))
     .filter((x): x is { r: (typeof rows)[number]; best20: number } => !!x.best20 && x.best20 > 0);
   const source = planSource();
+  // the plan's days ahead, to the horizon: past four weeks its TSS isn't final
+  const horizon = planHorizon(t);
+  const which = source === 'trainerroad' ? "AND source = 'trainerroad'" : '';
   const ahead = q.all<{ date: string; structure: string | null; planned_tss: number | null; planned_if: number | null }>(
-    `SELECT date, structure, planned_tss, planned_if FROM planned_workouts WHERE date >= ? AND activity_id IS NULL ${source === 'trainerroad' ? "AND source = 'trainerroad'" : ''} ORDER BY date`,
+    `SELECT date, structure, planned_tss, planned_if FROM planned_workouts WHERE date >= ? AND date <= ? AND activity_id IS NULL ${which} ORDER BY date`,
     t,
+    horizon,
   );
+  const later = q.get<{ n: number; last: string | null }>(`SELECT COUNT(*) AS n, MAX(date) AS last FROM planned_workouts WHERE date > ? AND activity_id IS NULL ${which}`, horizon);
   const start = rides[0]?.r.local_date ?? t;
   const through = ahead.length ? ahead[ahead.length - 1].date : null;
-  const lastDay = [t, through ?? t].sort().pop()!;
-  const n = differenceInCalendarDays(parseISO(lastDay), parseISO(start)) + 2;
+  // with a plan, the forecast runs to the horizon (days with nothing planned are rest); without one, not at all
+  const lastDay = source ? horizon : t;
+  // to the horizon's morning with a plan; without one, to tomorrow morning (today's riding counted)
+  const n = differenceInCalendarDays(parseISO(lastDay), parseISO(start)) + (lastDay > t ? 1 : 2);
   const todayIndex = differenceInCalendarDays(parseISO(t), parseISO(start));
   const inputs: RideInput[] = rides.map(({ r, best20 }) => ({
     day: differenceInCalendarDays(parseISO(r.local_date), parseISO(start)),
@@ -118,7 +137,7 @@ function build(): Built {
     cap: fit ? capacitySeries(days, fit) : [],
     capUsual: fit ? capacitySeries(usual, fit) : [],
     bands,
-    plan: { source, workouts: ahead.length, through, completion, completionWorkouts: past.length },
+    plan: { source, workouts: ahead.length, through, horizon, horizonDays: PLAN_HORIZON_DAYS, beyond: { workouts: Number(later?.n ?? 0), through: later?.last ?? null }, completion, completionWorkouts: past.length },
   };
   return memo;
 }
@@ -266,7 +285,13 @@ export function ftpAhead(date: string) {
   const FTP_OF_20 = ftpScale(b);
   const f = (v: number) => Math.round(v * FTP_OF_20);
   const nowCap = b.cap[b.todayIndex + 1]?.capacity ?? b.cap[b.cap.length - 1].capacity;
-  return { mid: f(r.mid), lo: f(r.lo), hi: f(r.hi), lo80: f(r.lo80), hi80: f(r.hi80), usual: f(u.mid), now: f(nowCap), ratio: r.mid / nowCap, ratioUsual: u.mid / nowCap };
+  // the 20 minutes you'd show in a hard fortnight then: the model's change, on a level halfway
+  // between your best of the last six weeks and the model's own (ml/four_weeks.py: the most
+  // accurate forecast of it one to four weeks out)
+  let best6 = 0;
+  for (let k = Math.max(0, b.todayIndex - 41); k <= b.todayIndex && k < b.days.length; k++) best6 = Math.max(best6, b.days[k]?.best20 ?? 0);
+  const level = best6 > 0 ? Math.sqrt(best6 * nowCap) : nowCap;
+  return { mid: f(r.mid), lo: f(r.lo), hi: f(r.hi), lo80: f(r.lo80), hi80: f(r.hi80), usual: f(u.mid), now: f(nowCap), ratio: r.mid / nowCap, ratioUsual: u.mid / nowCap, p20: Math.round((level * b.cap[i].capacity) / nowCap) };
 }
 
 /** The plan's daily loads ahead, as written and at your usual completion, for the PMC projection. */

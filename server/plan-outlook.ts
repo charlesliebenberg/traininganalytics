@@ -12,14 +12,12 @@ import { getPreferences, q, rowToEvent } from './db';
 import { pmc, today } from './aggregate';
 import { storedSeries } from './estimates';
 import { fitnessReport } from './fitness';
-import { unplannedStretches } from './plan-source';
+import { planHorizon, unplannedStretches } from './plan-source';
 import { trainerRoadFtp, trainerRoadPlan } from './trainerroad-insights';
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 /** weeks of the plan already ridden that are weighed */
 const PAST_WEEKS = 8;
-/** how far ahead an FTP outlook is drawn when the plan runs on longer */
-const MAX_DAYS = 26 * 7;
 
 export interface OutlookWeek {
   start: string;
@@ -68,7 +66,8 @@ export function planOutlook() {
   const weeks: OutlookWeek[] = [];
   if (span?.first && span.last) {
     const from = [startOf(span.first), startOf(iso(subDays(parseISO(t), PAST_WEEKS * 7)))].sort().pop()!;
-    const to = span.last > t ? span.last : t;
+    // ahead, no further than the plan's TSS is final (four weeks)
+    const to = [span.last > t ? span.last : t, planHorizon(t)].sort()[0];
     const rows = q.all<{ date: string; sport: string; tss: number | null; dur: number | null; done: number | null }>(
       'SELECT date, sport, planned_tss AS tss, planned_duration AS dur, activity_id AS done FROM planned_workouts WHERE date BETWEEN ? AND ?',
       from,
@@ -107,7 +106,7 @@ export function planOutlook() {
     : null;
 
   // ---------- stretches of four days or more with nothing planned, before the race ----------
-  const unplanned = race && span?.last ? unplannedStretches(t, race.date) : [];
+  const unplanned = race && span?.last ? unplannedStretches(t, [race.date, planHorizon(t)].sort()[0]) : [];
 
   // ---------- fitness and form on race day, riding the plan ----------
   let raceDay: { date: string; days: number; ctl: number; atl: number; tsb: number; form: ReturnType<typeof formZone>; ctlNow: number | null } | null = null;
@@ -126,7 +125,7 @@ export function planOutlook() {
   const predicted = tr.others.filter((o) => o.kind === 'predicted' && o.date > t).sort((a, b) => a.date.localeCompare(b.date));
   // as far as rides are planned (after that the model would count no riding), and to any day TrainerRoad predicts
   const until = [span?.lastRide && span.lastRide > t ? span.lastRide : null, ...predicted.map((p) => p.date)].filter((x): x is string => !!x).sort().pop() ?? null;
-  const horizon = until ? [until, iso(addDays(parseISO(t), MAX_DAYS))].sort()[0] : null;
+  const horizon = until ? [until, planHorizon(t)].sort()[0] : null;
   let appPath: FtpPathPoint[] = [];
   let plannedThrough: string | null = span?.lastRide && span.lastRide > t ? span.lastRide : null;
   if (appNow != null && horizon) {

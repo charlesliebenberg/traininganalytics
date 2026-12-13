@@ -345,7 +345,8 @@ describe('TrainerRoad', () => {
     const o = planOutlook();
     expect(o.source).toBe('trainerroad');
     expect(o.race).toMatchObject({ name: 'Grafton to Inverell', priority: 'A', date: day(60) });
-    expect(o.raceDay?.days).toBe(60);
+    // sixty days out is past the four weeks TrainerRoad's planned TSS is final for: no race-day projection
+    expect(o.raceDay).toBeNull();
     // the weeks carry the planned load, the riding in it, and what was done
     const planned = o.weeks.reduce((s, w) => s + w.planned.n, 0);
     expect(planned).toBeGreaterThan(0);
@@ -354,8 +355,9 @@ describe('TrainerRoad', () => {
     expect(o.ftp.trainerRoad).toMatchObject({ now: 300, predicted: [{ date: day(21), value: 315 }] });
     expect(o.ftp.trainerRoad!.history[0].date).toBe(day(-60));
     expect(o.ftp.app?.path ?? []).toEqual([]);
-    // days before the race with nothing planned are called out
-    expect(o.unplanned.every((g) => g.days >= 4 && g.to < day(60))).toBe(true);
+    // days with nothing planned are called out, within the four weeks
+    expect(o.unplanned.every((g) => g.days >= 4 && g.to <= day(28))).toBe(true);
+    expect(o.weeks.every((w) => w.start <= day(28))).toBe(true);
   });
 
   it('reads a chart that counts in ticks, as TrainerRoad’s live one does', () => {

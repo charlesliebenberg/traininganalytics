@@ -1,8 +1,10 @@
 /**
- * The race ahead under the plan: TrainerRoad's planned workouts — this app doesn't plan your
+ * The next four weeks under the plan: TrainerRoad's planned workouts — this app doesn't plan your
  * riding — ridden forward through the PMC (fitness, fatigue, form) and through the fitness model
  * (FTP, with the range its forecasts have actually landed in). Twice: as the plan is written, and
- * at the completion you've managed lately, since few plans are ridden to the letter.
+ * at the completion you've managed lately, since few plans are ridden to the letter. No further
+ * than four weeks: past that, TrainerRoad's planned TSS isn't final. A race inside them gets its
+ * own day; one further out is named, with the forecast stopping short of it.
  */
 import { addDays, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import { formZone } from '../shared/analytics/pmc';
@@ -14,11 +16,9 @@ import { dailyLoads, pmc, today } from './aggregate';
 import { estimateModel, rideEstimates } from './estimates';
 import { fitnessReport, ftpAhead } from './fitness';
 import { trainerRoadFtp, trainerRoadPlan } from './trainerroad-insights';
-import { unplannedStretches } from './plan-source';
+import { PLAN_HORIZON_DAYS, planHorizon, unplannedStretches } from './plan-source';
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
-/** without a race, how far ahead the forecast looks */
-const HORIZON_DAYS = 56;
 
 export interface ForecastRequest {
   eventId?: number | null;
@@ -32,10 +32,13 @@ export function forecast(r: ForecastRequest = {}) {
     return iso(subDays(x, (x.getDay() - prefs.weekStart + 7) % 7));
   };
 
-  // the goal: the race asked for, else the next A race, else the next event; without one, a horizon
+  // the goal: the race asked for, else the next A race, else the next event; the forecast runs to
+  // it when it's within four weeks, and to four weeks otherwise
   const events: RaceEvent[] = q.all('SELECT * FROM events WHERE date > ? ORDER BY date', t).map(rowToEvent);
   const race = events.find((e) => e.id === r.eventId) ?? events.find((e) => e.priority === 'A') ?? events[0] ?? null;
-  const end = race ? race.date : iso(addDays(parseISO(t), HORIZON_DAYS));
+  const horizonEnd = planHorizon(t);
+  const raceWithin = !!race && race.date <= horizonEnd;
+  const end = raceWithin ? race!.date : horizonEnd;
   if (differenceInCalendarDays(parseISO(end), parseISO(t)) < 1) return null;
 
   const fit = fitnessReport(iso(subDays(parseISO(t), 7)));
@@ -60,26 +63,27 @@ export function forecast(r: ForecastRequest = {}) {
       return { date: p.date, load: Math.round(p.tss), ctl: round1(p.ctl), atl: round1(p.atl), tsb: round1(p.tsb), ctlUsual: u ? round1(u.ctl) : null, tsbUsual: u ? round1(u.tsb) : null, ftp: f?.mid ?? null, lo: f?.lo ?? null, hi: f?.hi ?? null, lo80: f?.lo80 ?? null, hi80: f?.hi80 ?? null, ftpUsual: f?.usual ?? null };
     });
 
-  // race day: form and FTP, and the power that FTP carries at 5, 20 and 60 minutes
-  let raceDay = null;
-  if (race) {
-    const w = written.find((p) => p.date === race.date);
-    const u = usualBy.get(race.date);
-    const ftp = ftpAhead(race.date);
-    const est = rideEstimates(t).now;
-    const pd = est ? estimateModel(est) : null;
-    const at = (d: number, ratio: number) => (pd ? Math.round(ompd(d, pd) * ratio) : null);
-    if (w) {
-      const z = formZone(w.tsb, w.ctl);
-      const zu = u ? formZone(u.tsb, u.ctl) : z;
-      raceDay = {
-        date: race.date,
-        days: differenceInCalendarDays(parseISO(race.date), parseISO(t)),
-        written: { ctl: round1(w.ctl), tsb: round1(w.tsb), form: z.id, formLabel: z.label, ftp: ftp?.mid ?? null, lo: ftp?.lo ?? null, hi: ftp?.hi ?? null, lo80: ftp?.lo80 ?? null, hi80: ftp?.hi80 ?? null, p5: ftp ? at(300, ftp.ratio) : null, p20: ftp ? at(1200, ftp.ratio) : null, p60: ftp ? at(3600, ftp.ratio) : null },
-        usual: u ? { ctl: round1(u.ctl), tsb: round1(u.tsb), form: zu.id, formLabel: zu.label, ftp: ftp?.usual ?? null } : null,
-      };
-    }
-  }
+  // a day ahead: form and FTP, and the power that FTP carries at 5, 20 and 60 minutes
+  const est = rideEstimates(t).now;
+  const pd = est ? estimateModel(est) : null;
+  const at = (d: number, ratio: number) => (pd ? Math.round(ompd(d, pd) * ratio) : null);
+  const dayAhead = (date: string) => {
+    const w = written.find((p) => p.date === date);
+    if (!w) return null;
+    const u = usualBy.get(date);
+    const ftp = ftpAhead(date);
+    const z = formZone(w.tsb, w.ctl);
+    const zu = u ? formZone(u.tsb, u.ctl) : z;
+    return {
+      date,
+      days: differenceInCalendarDays(parseISO(date), parseISO(t)),
+      written: { ctl: round1(w.ctl), tsb: round1(w.tsb), form: z.id, formLabel: z.label, ftp: ftp?.mid ?? null, lo: ftp?.lo ?? null, hi: ftp?.hi ?? null, lo80: ftp?.lo80 ?? null, hi80: ftp?.hi80 ?? null, p5: ftp ? at(300, ftp.ratio) : null, p20: ftp ? ftp.p20 : null, p60: ftp ? at(3600, ftp.ratio) : null },
+      usual: u ? { ctl: round1(u.ctl), tsb: round1(u.tsb), form: zu.id, formLabel: zu.label, ftp: ftp?.usual ?? null } : null,
+    };
+  };
+  // race day, when it's within the forecast; and wherever the forecast ends
+  const raceDay = raceWithin ? dayAhead(race!.date) : null;
+  const horizon = dayAhead(end);
 
   // the weeks: what the plan has in them, what's been ridden this week, and its phase
   const thisWeek = weekOf(t);
@@ -107,7 +111,7 @@ export function forecast(r: ForecastRequest = {}) {
   const span = (g: { from: string; to: string }) => (g.from === g.to ? format(parseISO(g.from), 'd MMM') : `${format(parseISO(g.from), g.from.slice(0, 7) === g.to.slice(0, 7) ? 'd' : 'd MMM')}–${format(parseISO(g.to), 'd MMM')}`);
   const who = plan?.source === 'trainerroad' ? 'TrainerRoad has' : 'There is';
   const notes: string[] = [];
-  if (plan?.through && plan.through < end) notes.push(`${plan.source === 'trainerroad' ? "TrainerRoad's plan" : 'The plan'} runs to ${format(parseISO(plan.through), 'd MMM')}: the days after it count as rest.`);
+  if (plan?.through && plan.through < end && !plan.beyond.workouts) notes.push(`${plan.source === 'trainerroad' ? "TrainerRoad's plan" : 'The plan'} runs to ${format(parseISO(plan.through), 'd MMM')}: the days after it count as rest.`);
   for (const g of gaps.filter((g) => !plan?.through || g.from <= plan.through)) notes.push(`${who} nothing planned ${span(g)}: the forecast counts ${g.days} days as rest.`);
   if (raceDay?.written.form === 'transition') notes.push('As written, you arrive very fresh: more rest than the race needs, and some fitness given up for it.');
   if (raceDay?.written.form === 'overload' || raceDay?.written.form === 'optimal') notes.push('As written, you arrive still carrying training fatigue.');
@@ -125,6 +129,11 @@ export function forecast(r: ForecastRequest = {}) {
     plan,
     ahead,
     raceDay,
+    /** where the forecast ends: race day, or four weeks out */
+    horizon,
+    horizonDays: PLAN_HORIZON_DAYS,
+    /** a race further out than the forecast goes */
+    raceBeyond: !!race && !raceWithin,
     weeks,
     gaps,
     notes,

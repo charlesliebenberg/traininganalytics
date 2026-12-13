@@ -133,7 +133,7 @@ export function PlanAgainstPeak({ o, peak, planLoad, onUse }: { o: PlanOutlook; 
     >
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-lg bg-surface-2 p-3">
-          <Stat label="This app, by plan’s end" accent={t.accent} value={end ? end.value : '–'} unit="W" sub={end ? `from ${app!.now} W now${P ? ` · ${vs(end.value)}` : ''}` : 'its fitness model can’t say yet'} />
+          <Stat label={`This app, by ${end ? fmtDate(end.date, 'd MMM') : 'the plan’s end'}`} accent={t.accent} value={end ? end.value : '–'} unit="W" sub={end ? `from ${app!.now} W now${P ? ` · ${vs(end.value)}` : ''}` : 'its fitness model can’t say yet'} />
         </div>
         <div className="rounded-lg bg-surface-2 p-3">
           <Stat

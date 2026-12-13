@@ -81,8 +81,8 @@ describe('the pieces', () => {
   });
 
   it('gives a forecast its measured range, wider further out', () => {
-    const near = forecastRange(300, 14);
-    const far = forecastRange(300, 84);
+    const near = forecastRange(300, 7);
+    const far = forecastRange(300, 28);
     expect(near.lo).toBeLessThan(near.mid);
     expect(near.hi).toBeGreaterThan(near.mid);
     expect(far.hi80 - far.lo80).toBeGreaterThan(near.hi80 - near.lo80);

@@ -268,8 +268,8 @@ function SeasonTimeline({ lens }: { lens: React.ReactNode }) {
         title={chartLens === 'ftp' ? 'FTP' : 'Fitness and form'}
         subtitle={
           chartLens === 'ftp'
-            ? `Day by day from your riding over the last ${CHART_WEEKS} weeks, your hard 20-minute efforts against it, then where TrainerRoad’s plan takes it${usual ? ' (dotted: at the share you usually ride)' : ''}. Shaded: where half, and four in five, of forecasts like it landed.`
-            : `The last ${CHART_WEEKS} weeks as ridden, then TrainerRoad’s plan ridden forward${usual ? ' (dotted: at the share you usually ride)' : ''} · click a day to find its week`
+            ? `Day by day from your riding over the last ${CHART_WEEKS} weeks, your hard 20-minute efforts against it, then where TrainerRoad’s plan takes it over the next four weeks${usual ? ' (dotted: at the share you usually ride)' : ''}. Shaded: where half, and four in five, of forecasts like it landed.`
+            : `The last ${CHART_WEEKS} weeks as ridden, then the next four weeks of TrainerRoad’s plan ridden forward${usual ? ' (dotted: at the share you usually ride)' : ''} · click a day to find its week`
         }
         actions={
           <Segmented
@@ -313,6 +313,17 @@ function SeasonTimeline({ lens }: { lens: React.ReactNode }) {
           today={today}
           dayNames={dayNames}
           flash={flash}
+          foot={
+            d?.plan?.beyond.workouts ? (
+              <div className="flex items-center gap-3 border-t border-line bg-surface-2/40 px-4 py-3 text-[12px] text-muted">
+                <span className="h-px flex-1 bg-line" />
+                <span className="max-w-2xl text-center">
+                  {d.plan.source === 'trainerroad' ? 'TrainerRoad’s plan' : 'The plan'} goes on to {fmtDate(d.plan.beyond.through!, 'd MMM')} ({d.plan.beyond.workouts} more workouts). Its TSS past four weeks isn’t final, so the season looks four weeks ahead.
+                </span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
+            ) : undefined
+          }
           head={
             moreBehind ? (
               <button type="button" onClick={earlier} className="flex w-full items-center justify-center gap-1.5 border-b border-line py-2.5 text-[12.5px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">

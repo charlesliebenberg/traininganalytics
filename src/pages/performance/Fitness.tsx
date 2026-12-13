@@ -80,7 +80,7 @@ export function Fitness() {
             <div className="mt-4 border-t border-line pt-4">
               <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
                 <span className="text-ink-2">
-                  By {fmtDate(end.date, 'd MMM')}, riding {data.plan.source === 'trainerroad' ? 'TrainerRoad’s plan' : 'your plan'}
+                  In {Math.round(data.plan.horizonDays / 7)} weeks ({fmtDate(end.date, 'd MMM')}), riding {data.plan.source === 'trainerroad' ? 'TrainerRoad’s plan' : 'your plan'}
                 </span>
                 <span className="tnum font-semibold text-ink">≈ {end.mid} W</span>
               </div>
@@ -368,17 +368,18 @@ function Response({ report }: { report: FitnessReport }) {
 }
 
 /**
- * How it was chosen, and how good it is: the investigation in ml/, in short. Error is how far a
- * forecast landed from the best 20 minutes ridden, in fortnights ridden near one's best (mean
- * absolute %), 2, 4, 8 and 12 weeks ahead.
+ * How it was chosen, and how good it is, one to four weeks out (as far as anything is forecast):
+ * ml/four_weeks.py, in short. Error is how far a forecast landed from the best 20 minutes ridden,
+ * in fortnights ridden near one's best (mean absolute %, of the actual).
  */
-const RESULTS: { name: string; note: { me: string; others: string }; me: number[] | null; others: number[] | null; shipped?: boolean }[] = [
-  { name: 'This model', note: { me: 'learned from 424 riders, fitted to you', others: 'learned from the other 318, fitted to each' }, me: [5.0, 5.5, 6.1, 6.7], others: [7.8, 8.0, 8.4, 8.1], shipped: true },
-  { name: 'The previous model', note: { me: 'capacity from long-term load', others: 'capacity from long-term load' }, me: [5.4, 5.9, 6.4, 7.7], others: [8.0, 8.7, 10.1, 11.1] },
-  { name: 'Best of the last 6 weeks', note: { me: 'assumes nothing changes', others: 'assumes nothing changes' }, me: [5.3, 5.6, 8.4, 9.8], others: [5.9, 7.1, 9.0, 9.9] },
-  { name: 'Gradient-boosted trees', note: { me: 'LightGBM trained on 318 riders', others: 'LightGBM trained on 318 riders' }, me: [6.2, 7.0, 8.7, 9.9], others: [6.2, 6.8, 7.7, 7.6] },
-  { name: 'Recurrent network', note: { me: 'GRU pretrained on 318 riders, fine-tuned to you', others: 'GRU pretrained on 318 riders' }, me: [7.8, 8.6, 10.2, 10.8], others: [8.0, 8.9, 8.8, 8.8] },
-  { name: 'Foundation model', note: { me: 'Chronos-Bolt, pretrained, zero-shot', others: '' }, me: [14.5, 15.9, 18.0, 18.5], others: null },
+const RESULTS: { name: string; note: string; me: number[]; others: number[]; app?: string }[] = [
+  { name: 'Recent best and the model, half each', note: 'the model’s change, on a level halfway between your best of the last six weeks and the model’s own', me: [3.7, 4.0, 4.1, 4.3], others: [5.2, 5.5, 5.8, 6.1], app: '20-minute power' },
+  { name: 'A blend of the two', note: 'the model and your six-week best, averaged', me: [3.8, 4.1, 4.3, 4.5], others: [5.1, 5.4, 5.7, 6.0] },
+  { name: 'The model’s change, on today’s FTP', note: 'your FTP carried forward by what the model expects', me: [4.9, 4.9, 4.9, 5.0], others: [6.1, 6.4, 6.7, 7.0], app: 'the FTP line' },
+  { name: 'Best of the last 6 weeks', note: 'assumes nothing changes', me: [4.6, 5.0, 5.2, 5.3], others: [5.5, 5.9, 6.5, 7.0] },
+  { name: 'The model alone', note: 'at its own level', me: [4.9, 5.2, 5.3, 5.5], others: [7.1, 7.3, 7.5, 7.6] },
+  { name: 'Gradient-boosted trees', note: 'LightGBM trained on 318 riders for these horizons', me: [5.4, 5.6, 6.0, 6.1], others: [5.5, 5.6, 5.9, 6.1] },
+  { name: 'The previous model', note: 'capacity from long-term load', me: [4.9, 5.2, 5.6, 5.8], others: [7.3, 7.8, 8.2, 8.5] },
 ];
 
 function HowGood() {
@@ -386,7 +387,7 @@ function HowGood() {
   return (
     <Card
       title="How it was chosen"
-      subtitle="Every model forecast FTP 2–12 weeks ahead from the riding before it, then checked against the best 20 minutes actually ridden. Lower is better."
+      subtitle="Every forecast 1–4 weeks ahead from the riding before it, checked against the best 20 minutes actually ridden. Lower is better."
       actions={
         <Segmented
           size="sm"
@@ -404,7 +405,7 @@ function HowGood() {
           <thead>
             <tr className="border-b border-line text-[11.5px] text-muted">
               <th className="py-2 pr-2 text-left font-medium">Off by, on average</th>
-              {['2 wk', '4 wk', '8 wk', '12 wk'].map((h) => (
+              {['1 wk', '2 wk', '3 wk', '4 wk'].map((h) => (
                 <th key={h} className="px-1.5 py-2 text-right font-medium">
                   {h}
                 </th>
@@ -412,18 +413,21 @@ function HowGood() {
             </tr>
           </thead>
           <tbody>
-            {RESULTS.filter((r) => r[who]).map((r) => {
-              const v = r[who]!;
+            {RESULTS.map((r) => {
+              const v = r[who];
               return (
-                <tr key={r.name} className={clsx('border-b border-line/60 last:border-0', r.shipped && 'bg-accent-soft/40')}>
+                <tr key={r.name} className={clsx('border-b border-line/60 last:border-0', r.app && 'bg-accent-soft/40')}>
                   <td className="py-2 pr-2">
-                    <span className={clsx('block', r.shipped ? 'font-semibold text-ink' : 'text-ink-2')}>{r.name}</span>
-                    <span className="block text-[11px] text-muted">{r.note[who]}</span>
+                    <span className={clsx('flex flex-wrap items-center gap-x-1.5', r.app ? 'font-semibold text-ink' : 'text-ink-2')}>
+                      {r.name}
+                      {r.app && <span className="rounded bg-accent/15 px-1 text-[10px] font-semibold text-accent">{r.app}</span>}
+                    </span>
+                    <span className="block text-[11px] text-muted">{r.note}</span>
                   </td>
                   {v.map((x, i) => {
-                    const best = Math.min(...RESULTS.filter((q) => q[who]).map((q) => q[who]![i]));
+                    const best = Math.min(...RESULTS.map((q) => q[who][i]));
                     return (
-                      <td key={i} className={clsx('px-1.5 py-2 text-right', x === best ? 'font-semibold text-good-text' : r.shipped ? 'text-ink' : 'text-ink-2')}>
+                      <td key={i} className={clsx('px-1.5 py-2 text-right', x === best ? 'font-semibold text-good-text' : r.app ? 'text-ink' : 'text-ink-2')}>
                         {x.toFixed(1)}%
                       </td>
                     );
@@ -436,8 +440,8 @@ function HowGood() {
       </div>
       <p className="mt-3 text-[12px] leading-5 text-muted">
         {who === 'me'
-          ? 'On your history, this model is the closest at every horizon. A network pretrained on other riders and fine-tuned to you, and a pretrained forecasting model, did worse: they learn what comes next in a series, not what training does.'
-          : 'On riders it had never seen, trees trained on many riders were closer — but further off for you, and they can’t say what each ride did. Just repeating your recent best is hard to beat two weeks out, and falls behind after.'}
+          ? 'Closest on your history: what you’ve ridden lately and what the model says you’re capable of, together, moved by the model’s change. Damping the change (half of it, or none) made every forecast worse, so the FTP line carries all of it; it starts from your FTP, a threshold rather than a best 20 minutes. A network fine-tuned to you and a pretrained forecasting model were well behind in the first round (7.8–15.9% two to four weeks out).'
+          : 'On riders the model never saw, the same two forecasts lead; trees come close at three and four weeks, but further off for you, and they can’t say what each ride did. Repeating your recent best is hard to beat a week out and falls behind after.'}
       </p>
     </Card>
   );

@@ -98,6 +98,40 @@ offset, which the anchoring replaces.
 against the previous model's 9.7–10.2 %: it forecasts what you can do when you ride hard, not what
 an easy fortnight will happen to show.
 
+## Four weeks ahead (ml/four_weeks.py)
+
+TrainerRoad's planned TSS is only final for the next four weeks, so the app forecasts no further.
+Everything was scored again for that window: 7, 14, 21 and 28 days ahead, on you with a forecast
+made every day (430–460 near-best forecasts per horizon, instead of about 60), and on the same
+106 held-out riders. LightGBM was retrained for these horizons, with the model's own forecast among
+its inputs.
+
+| Off by, near-best fortnights (7 / 14 / 21 / 28 days) | You | 106 riders held out |
+|---|---|---|
+| **The model's change, on a level halfway between your 6-week best and the model's own** | **3.7 / 4.0 / 4.1 / 4.3 %** | 5.2 / 5.5 / 5.8 / 6.1 % |
+| The model and your 6-week best, averaged (geometric mean) | 3.8 / 4.1 / 4.3 / 4.5 % | **5.1 / 5.4 / 5.7 / 6.0 %** |
+| The model's change on your 6-week best | 4.4 / 4.6 / 4.6 / 4.8 % | 5.4 / 5.8 / 6.3 / 6.7 % |
+| The model's change on a best that fades 1 % a week (as the app's FTP does) | 4.9 / 4.9 / 4.9 / 5.0 % | 6.1 / 6.4 / 6.7 / 7.0 % |
+| Best of the last 6 weeks | 4.6 / 5.0 / 5.2 / 5.3 % | 5.5 / 5.9 / 6.5 / 7.0 % |
+| The model alone, at its own level | 4.9 / 5.2 / 5.3 / 5.5 % | 7.1 / 7.3 / 7.5 / 7.6 % |
+| LightGBM, retrained for 1–4 weeks | 5.4 / 5.6 / 6.0 / 6.1 % | 5.5 / 5.6 / 5.9 / 6.1 % |
+| The app's previous model | 4.9 / 5.2 / 5.6 / 5.8 % | 7.3 / 7.8 / 8.2 / 8.5 % |
+
+What it showed:
+
+1. **The model's change is right; its level isn't the best one to start from.** Taking a share
+   of the model's change (none, a quarter, half, three quarters) made every anchored forecast
+   worse, on you and on the other riders: the full change is best. What helps is the starting
+   level: halfway (geometrically) between what you've ridden in the last six weeks and what the
+   model says you're capable of.
+2. **Trees retrained for four weeks didn't win.** LightGBM came close on the held-out riders at three
+   and four weeks, and was the furthest off on you.
+3. **So the app:** carries today's FTP forward by the model's full change (the FTP line), with its
+   uncertainty measured for exactly that, at 7–28 days (`fit_prior.py`, 4-fold over all 424 riders);
+   and gives the 20 minutes you'd ride in a hard fortnight then from the best forecast above.
+   The FTP line starts from your FTP, a threshold rather than a best 20 minutes, which is why its
+   own row isn't the lowest.
+
 ## Reproduce
 
 ```bash
@@ -111,6 +145,7 @@ python3 ml/backtest2.py dataset.pkl results2.json --chronos   # + GRU (pretraine
 python3 ml/backtest3.py dataset.pkl results3.json       # frontier (quantile) versions
 python3 ml/backtest4.py dataset.pkl results4.json       # with the fortnight's riding on the observation side
 python3 ml/final.py dataset.pkl results-final.json      # the shipped model against the baselines
-python3 ml/fit_prior.py dataset.pkl shared/analytics/fitness-prior.ts   # the prior and the ranges the app ships
+python3 ml/four_weeks.py dataset.pkl results-4wk.json  # one to four weeks ahead: anchors, blends, retrained trees
+python3 ml/fit_prior.py dataset.pkl shared/analytics/fitness-prior.ts   # the prior, and the 7–28 day ranges the app ships
 python3 ml/parity_fixture.py                            # the numbers the TypeScript port is tested against
 ```

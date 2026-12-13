@@ -11,9 +11,14 @@ export type Bands = [number, number, number];
 
 export interface PlanInfo {
   source: 'trainerroad' | 'calendar' | null;
-  /** workouts planned from today on */
+  /** workouts planned from today to the horizon, and the last day with one */
   workouts: number;
   through: string | null;
+  /** as far as anything is forecast: four weeks, as far as TrainerRoad's planned TSS is final */
+  horizon: string;
+  horizonDays: number;
+  /** what the plan has past the horizon, not used */
+  beyond: { workouts: number; through: string | null };
   /** of the planned load in the last eight weeks, the share ridden (null without enough of it) */
   completion: number | null;
   completionWorkouts: number;
@@ -87,6 +92,13 @@ export interface RaceForm {
   ftp: number | null;
 }
 
+export interface DayAhead {
+  date: string;
+  days: number;
+  written: RaceForm & { lo: number | null; hi: number | null; lo80: number | null; hi80: number | null; p5: number | null; p20: number | null; p60: number | null };
+  usual: RaceForm | null;
+}
+
 export interface ForecastData {
   today: string;
   end: string;
@@ -95,12 +107,13 @@ export interface ForecastData {
   now: { ctl: number; atl: number; tsb: number; form: string; formLabel: string; ftp: number | null; weight: number };
   plan: PlanInfo | null;
   ahead: { date: string; load: number; ctl: number; atl: number; tsb: number; ctlUsual: number | null; tsbUsual: number | null; ftp: number | null; lo: number | null; hi: number | null; lo80: number | null; hi80: number | null; ftpUsual: number | null }[];
-  raceDay: {
-    date: string;
-    days: number;
-    written: RaceForm & { lo: number | null; hi: number | null; lo80: number | null; hi80: number | null; p5: number | null; p20: number | null; p60: number | null };
-    usual: RaceForm | null;
-  } | null;
+  /** race day, when it's within the forecast */
+  raceDay: DayAhead | null;
+  /** where the forecast ends: race day, or four weeks out */
+  horizon: DayAhead | null;
+  horizonDays: number;
+  /** the race is further out than the forecast goes */
+  raceBeyond: boolean;
   weeks: { start: string; planned: number; done: number | null; phase: string | null; ctl: number | null; tsb: number | null; ftp: number | null }[];
   gaps: { from: string; to: string; days: number }[];
   notes: string[];

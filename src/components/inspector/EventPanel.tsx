@@ -68,20 +68,20 @@ export function EventPanel({ id, onClose }: { id: number; onClose: () => void })
       {editing && <EditRace e={e} onDone={() => setEditing(false)} />}
 
       {ahead && (
-        <PanelSection title="On race day" className="mt-2" aside={f.isFetching ? <span className="text-[11px] text-muted">updating…</span> : undefined}>
+        <PanelSection title={d && !d.raceDay ? 'The next four weeks' : 'On race day'} className="mt-2" aside={f.isFetching ? <span className="text-[11px] text-muted">updating…</span> : undefined}>
           {!d ? (
             <div className="space-y-2">
               {[0, 1].map((i) => (
                 <div key={i} className="skeleton h-16" />
               ))}
             </div>
-          ) : d.raceDay ? (
+          ) : d.raceDay || d.horizon ? (
             <>
               <RaceDayCompact d={d} />
               <PlanLine d={d} className="mt-3" />
             </>
           ) : (
-            <p className="text-[13px] text-muted">The forecast couldn’t reach this race.</p>
+            <p className="text-[13px] text-muted">No forecast yet: it needs rides with power and TrainerRoad’s plan.</p>
           )}
         </PanelSection>
       )}
