@@ -89,7 +89,7 @@ With the login, each sync also reads everything else TrainerRoad keeps about you
 
 All of it is kept as TrainerRoad gives it, so nothing is lost if this app reads it differently later.
 
-The login wins when both are set. Each sync reads the plan from four weeks back, to match rides already done, to a year ahead. A workout a ride was matched to stays as the record of what was planned, even if TrainerRoad later drops it. Your password stays in the server's environment. The session cookie from signing in is kept in the database, and `npm run pull` snapshots strip it.
+With both set, the login is read first, and the calendar export is the fallback whenever the account can't be read, so the plan, which every forecast rides, keeps coming in; the account is tried again at every sync. Set both: TrainerRoad's site sits behind Cloudflare, whose bot check ("Just a moment…") can turn a server's requests to the web app's API away, as it has since December 2026. This app doesn't try to get past it: the sync says that's what happened rather than blaming the login, and **Settings → TrainerRoad** shows when the plan came from the export. Each sync reads the plan from four weeks back, to match rides already done, to a year ahead. A workout a ride was matched to stays as the record of what was planned, even if TrainerRoad later drops it. Your password stays in the server's environment. The session cookie from signing in is kept in the database, and `npm run pull` snapshots strip it.
 
 ### TrainingPeaks history
 

@@ -204,6 +204,10 @@ interface TrainerRoadStatus {
   syncing: boolean;
   lastSyncAt: string | null;
   lastError: string | null;
+  /** with a login: why the account couldn't be read, the plan coming from the calendar export instead */
+  accountError: string | null;
+  /** the calendar export is set up */
+  calendar: boolean;
   upcoming: number;
   through: string | null;
   next: { date: string; title: string } | null;
@@ -211,12 +215,15 @@ interface TrainerRoadStatus {
   everyMinutes: number;
 }
 
+const CALENDAR_SYNC = 'https://www.trainerroad.com/profile/calendar-sync';
+
 function TrainerRoadCard() {
   const { data: s } = useApi<TrainerRoadStatus>('/trainerroad/status', { refetchInterval: (q) => (q.state.data?.syncing ? 3000 : 60000) });
   const sync = useAction(() => http('/trainerroad/sync', { method: 'POST' }), { quietErrors: true });
   if (!s) return null;
   const code = (x: string) => <code className="rounded bg-surface-3 px-1">{x}</code>;
-  const badge = s.syncing ? <Badge>Syncing…</Badge> : !s.mode ? <Badge color="var(--warning)">Not configured</Badge> : s.lastError ? <Badge color="var(--warning)">Sync failed</Badge> : s.lastSyncAt ? <Badge color="var(--good)">Connected</Badge> : <Badge>Not synced yet</Badge>;
+  const badge = s.syncing ? <Badge>Syncing…</Badge> : !s.mode ? <Badge color="var(--warning)">Not configured</Badge> : s.lastError ? <Badge color="var(--warning)">Sync failed</Badge> : s.accountError ? <Badge color="var(--warning)">Plan only</Badge> : s.lastSyncAt ? <Badge color="var(--good)">Connected</Badge> : <Badge>Not synced yet</Badge>;
+  const blocked = /bot protection/i.test(`${s.lastError ?? ''} ${s.accountError ?? ''}`);
   return (
     <Card
       title={
@@ -250,7 +257,27 @@ function TrainerRoadCard() {
           {s.lastError && (
             <div className="mt-3 flex items-start gap-2 rounded-lg bg-surface-2 p-2.5 text-xs">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-              {s.lastError}
+              <span>
+                {s.lastError}.
+                {blocked && !s.calendar && (
+                  <>
+                    {' '}
+                    It’s TrainerRoad’s own feed for calendar apps: copy the URL from{' '}
+                    <a className="text-accent hover:underline" href={CALENDAR_SYNC} target="_blank" rel="noreferrer">
+                      its Calendar Sync page
+                    </a>
+                    , add it on Render (your service → Environment) and redeploy. It brings each workout’s length, TSS and IF, without intervals; the login is still tried first at every sync.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+          {!s.lastError && s.accountError && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg bg-surface-2 p-2.5 text-xs">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+              <span>
+                Your account couldn’t be read ({s.accountError}), so the plan came from the calendar export: each workout’s length, TSS and IF, without intervals. The TrainerRoad page’s FTP, levels and ride surveys wait until the account can be read again; every sync tries it first.
+              </span>
             </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
