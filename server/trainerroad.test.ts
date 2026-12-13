@@ -44,12 +44,16 @@ const tr = {
   events: [] as Record<string, unknown>[],
   calls: [] as string[],
   ics: '',
+  /** Cloudflare's check in front of the web app, answering instead of TrainerRoad */
+  blocked: false,
 };
+const CHALLENGE = '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"></head><body></body></html>';
 const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(String(input));
   const headers = new Headers(init?.headers);
   if (url.pathname === '/cal/plan.ics') return new Response(tr.ics, { headers: { 'content-type': 'text/calendar' } });
   tr.calls.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+  if (tr.blocked) return new Response(CHALLENGE, { status: 403, headers: { 'content-type': 'text/html; charset=UTF-8', 'cf-mitigated': 'challenge' } });
   if (url.pathname === '/app/api/login/login') {
     tr.signIns++;
     const b = JSON.parse(String(init?.body));
@@ -475,6 +479,56 @@ describe('TrainerRoad', () => {
     expect(await run()).toBeNull();
     expect(trp.trainerRoadStatus().lastError).toBe('sign-in refused — check TRAINERROAD_USERNAME and TRAINERROAD_PASSWORD');
     expect(planned()).toEqual(before);
+  });
+
+  it('says when TrainerRoad’s bot protection turns the server away, rather than blaming the login', async () => {
+    Object.assign(config.trainerRoad, { username: 'rider@example.com', password: 'pw', calendarUrl: '' });
+    tr.blocked = true;
+    const before = planned();
+    expect(await run()).toBeNull();
+    const s = trp.trainerRoadStatus();
+    expect(s.lastError).toBe('TrainerRoad’s bot protection (Cloudflare) turned this server away at the sign-in. Set TRAINERROAD_CALENDAR_URL (TrainerRoad → Settings → Calendar Sync) to keep the plan coming in meanwhile');
+    expect(s).toMatchObject({ accountError: null, calendar: false });
+    expect(planned()).toEqual(before);
+    tr.blocked = false;
+  });
+
+  it('brings the plan from the calendar export while the account is blocked, then goes back to the account', async () => {
+    Object.assign(config.trainerRoad, { username: 'rider@example.com', password: 'pw', calendarUrl: 'https://www.trainerroad.com/cal/plan.ics' });
+    expect(await run()).not.toBeNull();
+    expect(trp.trainerRoadStatus()).toMatchObject({ mode: 'account', readBy: 'account', accountError: null, calendar: true, lastError: null });
+    const signIns = tr.signIns;
+    // blocked with a session in hand: the plan still comes in, from the export
+    tr.blocked = true;
+    expect(await run()).not.toBeNull();
+    expect(trp.trainerRoadStatus()).toMatchObject({ mode: 'account', readBy: 'calendar', lastError: null, accountError: 'TrainerRoad’s bot protection (Cloudflare) turned this server away at /app/api/member-info' });
+    expect(planned().map((r) => r.title)).toContain('Coffee ride');
+    // the export turned away too: both said, the plan left as it was
+    const ics = tr.ics;
+    tr.ics = CHALLENGE;
+    const fetchNow = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => (new URL(String(input)).pathname === '/cal/plan.ics' ? new Response(CHALLENGE, { status: 403, headers: { 'cf-mitigated': 'challenge' } }) : fetchNow(input, init)));
+    const kept = planned();
+    expect(await run()).toBeNull();
+    expect(trp.trainerRoadStatus().lastError).toBe('TrainerRoad’s bot protection (Cloudflare) turned this server away at /app/api/member-info; and the calendar export: TrainerRoad’s bot protection (Cloudflare) turned this server away at the calendar export');
+    expect(planned()).toEqual(kept);
+    vi.stubGlobal('fetch', fetchNow);
+    tr.ics = ics;
+    // and once it lets the server through, the account again, on the session kept
+    tr.blocked = false;
+    expect(await run()).not.toBeNull();
+    expect(trp.trainerRoadStatus()).toMatchObject({ readBy: 'account', accountError: null, lastError: null });
+    expect(tr.signIns).toBe(signIns);
+  });
+});
+
+describe('TrainerRoad’s bot protection, recognised', () => {
+  it('tells Cloudflare’s check from TrainerRoad’s own refusals', async () => {
+    const { challenged } = await import('./providers/trainerroad');
+    expect(challenged(new Response('', { status: 403, headers: { 'cf-mitigated': 'challenge' } }), '')).toBe(true);
+    expect(challenged(new Response('', { status: 403 }), CHALLENGE)).toBe(true);
+    expect(challenged(new Response('', { status: 403 }), '{"success":false}')).toBe(false);
+    expect(challenged(new Response('', { status: 200 }), '<html><title>Just a moment</title></html>')).toBe(false);
   });
 });
 

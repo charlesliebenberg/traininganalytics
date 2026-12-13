@@ -21,7 +21,7 @@ interface Forecast {
 }
 
 interface Insights {
-  status: { mode: 'account' | 'calendar' | null; lastSyncAt: string | null; lastError: string | null; syncing: boolean };
+  status: { mode: 'account' | 'calendar' | null; lastSyncAt: string | null; lastError: string | null; accountError: string | null; syncing: boolean };
   read: string | null;
   ftp: { trainerRoad: number | null; app: number | null; events: FtpEvent[]; agreement: FtpAgreement | null; since: string | null; forecasts: Forecast[]; plannedThrough: string | null; appSeries: FtpPoint[]; from: string } | null;
   ai: { can: boolean | null; reason: string | null; status: string | null; modelVersion: string | null; detected: number | null; next: string | null; changed: string | null; lastViewed: string | null } | null;
@@ -415,10 +415,15 @@ export function TrainerRoad() {
           Showing saved TrainerRoad data. <Link to="/settings?tab=connections" className="text-accent hover:underline">Connect your account in Settings</Link> to resume updates.
         </p>
       )}
-      {s.lastError && (
+      {(s.lastError || s.accountError) && (
         <div className="mb-4 flex items-start gap-2 rounded-lg bg-surface-2 p-2.5 text-xs">
           <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-          The last sync failed ({s.lastError}): this is from {fmtDate(d.read, 'd MMM HH:mm')}.
+          <span>
+            {s.lastError ? `The last sync failed (${s.lastError})` : `Your account couldn’t be read at the last sync (${s.accountError}); the plan still came in from the calendar export`}: what’s here is from {fmtDate(d.read, 'd MMM HH:mm')}.{' '}
+            <Link to="/settings?tab=connections" className="text-accent hover:underline">
+              TrainerRoad settings
+            </Link>
+          </span>
         </div>
       )}
       <div className="grid gap-4 xl:grid-cols-3">

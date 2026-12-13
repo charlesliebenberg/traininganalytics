@@ -143,6 +143,20 @@ export function camelize(value: unknown): Json {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [pascal ? k[0].toLowerCase() + k.slice(1) : k, camelize(v)]));
 }
 
+/**
+ * TrainerRoad's site puts Cloudflare in front of its web app, which answers a client it takes for
+ * a bot with its "Just a moment…" check instead of the API. Waiting doesn't get past it, and this
+ * app doesn't try to: the sync says so, and reads the plan from the calendar export if it can.
+ */
+export class Blocked extends Error {
+  constructor(where: string) {
+    super(`TrainerRoad’s bot protection (Cloudflare) turned this server away at ${where}`);
+  }
+}
+export function challenged(res: Response, text: string) {
+  return res.headers.get('cf-mitigated') === 'challenge' || ((res.status === 403 || res.status === 503) && /<title>\s*Just a moment|challenge-platform|cf-chl-/i.test(text));
+}
+
 async function signIn() {
   jar.clear();
   const { username, password } = config.trainerRoad;
@@ -152,6 +166,8 @@ async function signIn() {
     body: JSON.stringify({ username, password, returnUrl: '/app/career' }),
   });
   const text = await res.text();
+  // not a refusal of the login: the sign-in never reached TrainerRoad
+  if (challenged(res, text)) throw new Blocked('the sign-in');
   let body: Json = null;
   try {
     body = JSON.parse(text);
@@ -183,8 +199,9 @@ async function api(path: string, init: { method?: string; headers?: Record<strin
     }
     if (res.status === 429) throw new Error('TrainerRoad is limiting requests — trying again at the next sync');
     if (res.status === 404 && init.orNull) return null;
-    if (!res.ok || signedOut) throw new Error(`${path}: ${res.status} ${(await res.text()).slice(0, 160)}`);
     const text = await res.text();
+    if (challenged(res, text)) throw new Blocked(path);
+    if (!res.ok || signedOut) throw new Error(`${path}: ${res.status} ${text.slice(0, 160)}`);
     if (/^\s*</.test(text)) throw new Error(`${path}: a page, not data`);
     return text ? camelize(JSON.parse(text)) : null;
   }
@@ -648,18 +665,24 @@ export function planFromCalendar(events: IcsEvent[], from: string, to: string): 
 
 async function readCalendar(from: string, to: string): Promise<ExternalPlan> {
   const res = await fetch(config.trainerRoad.calendarUrl, { headers: { 'user-agent': HEADERS['user-agent'], accept: 'text/calendar, */*' } });
+  const text = await res.text();
+  if (challenged(res, text)) throw new Blocked('the calendar export');
   if ([401, 403, 404].includes(res.status)) throw new Error(`the calendar export refused (${res.status}) — check TRAINERROAD_CALENDAR_URL`);
   if (!res.ok) throw new Error(`the calendar export: ${res.status}`);
-  const text = await res.text();
   if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('TRAINERROAD_CALENDAR_URL gave something other than a calendar');
   return planFromCalendar(parseIcs(text), from, to);
 }
 
 // ---------- syncing ----------
 
-const sync = { running: false };
+/** `account`: why the account couldn't be read, while the plan comes from the calendar export instead */
+const sync = { running: false, account: null as string | null };
 
-/** Bring the calendar in line with TrainerRoad's plan; null when not set up, already syncing, or it failed. */
+/**
+ * Bring the calendar in line with TrainerRoad's plan; null when not set up, already syncing, or it
+ * failed. With a login, the account is read; when it can't be, the calendar export (if it's set up
+ * too) still brings the plan, which every forecast rides, and the account is tried again next time.
+ */
 export async function syncTrainerRoad(): Promise<PlanChanges | null> {
   const mode = trainerRoadMode();
   if (!mode || sync.running) return null;
@@ -667,18 +690,36 @@ export async function syncTrainerRoad(): Promise<PlanChanges | null> {
   try {
     const from = iso(subDays(new Date(), BACK_DAYS));
     const to = iso(addDays(new Date(), AHEAD_DAYS));
-    const plan = mode === 'account' ? await readAccount(from, to) : await readCalendar(from, to);
+    let readBy: 'account' | 'calendar' = mode;
+    let plan: ExternalPlan;
+    if (mode === 'account') {
+      try {
+        plan = await readAccount(from, to);
+        sync.account = null;
+      } catch (e) {
+        if (!config.trainerRoad.calendarUrl) throw e;
+        sync.account = (e as Error).message;
+        try {
+          plan = await readCalendar(from, to);
+        } catch (c) {
+          throw new Error(`${sync.account}; and the calendar export: ${(c as Error).message}`);
+        }
+        log('trainerroad', 'warn', `Account not read (${sync.account}): the plan came from the calendar export instead`);
+        readBy = 'calendar';
+      }
+    } else plan = await readCalendar(from, to);
     const changes = applyExternalPlan('trainerroad', plan);
     q.run(
       `INSERT INTO connections(provider, last_sync_at, last_error, cursor) VALUES('trainerroad', ?, NULL, ?)
        ON CONFLICT(provider) DO UPDATE SET last_sync_at = excluded.last_sync_at, last_error = NULL, cursor = excluded.cursor`,
       new Date().toISOString(),
-      mode,
+      readBy,
     );
     if (changes.added || changes.changed || changes.removed) log('trainerroad', 'info', `Plan: ${changes.added} added, ${changes.changed} changed, ${changes.removed} removed`);
     return changes;
   } catch (e) {
-    const msg = (e as Error).message;
+    // blocked with no other way in: say what would keep the plan coming
+    const msg = e instanceof Blocked && mode === 'account' && !config.trainerRoad.calendarUrl ? `${(e as Error).message}. Set TRAINERROAD_CALENDAR_URL (TrainerRoad → Settings → Calendar Sync) to keep the plan coming in meanwhile` : (e as Error).message;
     q.run("INSERT INTO connections(provider, last_error) VALUES('trainerroad', ?) ON CONFLICT(provider) DO UPDATE SET last_error = excluded.last_error", msg);
     log('trainerroad', 'error', `Sync failed: ${msg}`);
     return null;
@@ -709,6 +750,10 @@ export function trainerRoadStatus() {
     syncing: sync.running,
     lastSyncAt: (c?.last_sync_at as string | null) ?? null,
     lastError: (c?.last_error as string | null) ?? null,
+    /** with a login: why the account couldn't be read at the last sync, the plan coming from the calendar export instead */
+    accountError: mode === 'account' ? sync.account : null,
+    /** whether the calendar export is set up: the way in without the login, and the fallback with it */
+    calendar: !!config.trainerRoad.calendarUrl,
     upcoming: Number(ahead?.n ?? 0),
     through: (ahead?.last as string | null) ?? null,
     next: next ? { date: next.date as string, title: next.title as string } : null,
