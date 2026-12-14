@@ -29,6 +29,7 @@ import { clearDemo, isDemo, loadDemo } from './demo';
 import { syncNow, syncStatus } from './sync';
 import * as comeback from './comeback';
 import { forecast } from './forecast';
+import { consistency } from './consistency';
 import { activityEffect, fitnessReport } from './fitness';
 import { journal, journalWeek } from './journal';
 import { activityInsights, aerobicTrend, latestInsights } from './aerobic';
@@ -259,9 +260,15 @@ api.get('/activities/:id/insights', (c) => {
 /** A week (or the 4 or 12 weeks ending with it) in review: load, sessions, progress, signals, recovery. */
 api.get('/review', (c) => {
   const weeks = [1, 4, 12].includes(Number(c.req.query('weeks'))) ? Number(c.req.query('weeks')) : 1;
-  const r = trainingReview(c.req.query('date') ?? today(), weeks);
-  return r ? c.json(r) : c.json({ error: 'Nothing to review yet' }, 404);
+  // the athlete's today, not the browser's: a browser a time zone ahead asks for a week not yet begun
+  const t = today();
+  const asked = c.req.query('date');
+  const r = trainingReview(asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked < t ? asked : t, weeks);
+  return r ? c.json({ ...r, today: t }) : c.json({ error: 'Nothing to review yet' }, 404);
 });
+
+/** How evenly your hours are spread from week to week, as TrainerRoad scores it. */
+api.get('/consistency', (c) => c.json(consistency()));
 
 /** The main sets of interval and sustained sessions in a range, each against its last comparable one. */
 api.get('/sets', (c) => {

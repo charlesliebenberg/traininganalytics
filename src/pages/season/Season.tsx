@@ -17,6 +17,7 @@ import { FitnessChart, FtpChart } from './SeasonChart';
 import { HowItWorks, RaceDayCard } from './RaceDay';
 import { Timeline, type ChipAct, type ChipPlan, type DayModel, type TimelineEntry, type WeekModel } from './Timeline';
 import { SeasonYear } from './Year';
+import { SeasonForm } from './Form';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** how many weeks behind you show before you ask for more */
@@ -36,19 +37,26 @@ interface CalendarData {
  */
 export function Season() {
   const loc = useLocation();
-  const year = loc.pathname.startsWith('/season/year');
-  return <div>{year ? <SeasonYear lens={<Lens year />} /> : <SeasonTimeline lens={<Lens year={false} />} />}</div>;
+  const lens: SeasonLens = loc.pathname.startsWith('/season/year') ? 'year' : loc.pathname.startsWith('/season/form') ? 'form' : 'weeks';
+  const tabs = <Lens active={lens} />;
+  return <div>{lens === 'year' ? <SeasonYear lens={tabs} /> : lens === 'form' ? <SeasonForm lens={tabs} /> : <SeasonTimeline lens={tabs} />}</div>;
 }
 
-function Lens({ year }: { year: boolean }) {
+type SeasonLens = 'weeks' | 'form' | 'year';
+const LENSES: { id: SeasonLens; to: string; label: string; title: string }[] = [
+  { id: 'weeks', to: '/season', label: 'Weeks', title: 'The weeks behind and ahead' },
+  { id: 'form', to: '/season/form', label: 'PMC', title: 'Fitness, fatigue and form: the performance management chart' },
+  { id: 'year', to: '/season/year', label: 'The year', title: 'The year zoomed out' },
+];
+
+function Lens({ active }: { active: SeasonLens }) {
   return (
     <div className="inline-flex rounded-[10px] bg-surface-2 p-0.5" role="group" aria-label="View">
-      <Link to="/season" aria-pressed={!year} className={clsx('rounded-lg px-3 py-1 text-[12.5px] font-medium', !year ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
-        Weeks
-      </Link>
-      <Link to="/season/year" aria-pressed={year} className={clsx('rounded-lg px-3 py-1 text-[12.5px] font-medium', year ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
-        The year
-      </Link>
+      {LENSES.map((l) => (
+        <Link key={l.id} to={l.to} title={l.title} aria-pressed={active === l.id} className={clsx('rounded-lg px-3 py-1 text-[12.5px] font-medium', active === l.id ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
+          {l.label}
+        </Link>
+      ))}
     </div>
   );
 }

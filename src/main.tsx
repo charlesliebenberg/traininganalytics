@@ -96,6 +96,7 @@ function Root() {
                   <Route index element={<Today />} />
                   <Route path="season" element={<Season />} />
                   <Route path="season/year" element={<Season />} />
+                  <Route path="season/form" element={<Season />} />
                   <Route path="season/workouts" element={<Workouts />} />
                   <Route path="performance" element={<Performance />} />
                   <Route path="performance/:lens" element={<Performance />} />
@@ -106,7 +107,8 @@ function Root() {
                   <Route path="journal" element={<Moved to={(q) => withQ('/season', q, { week: 'week' })} />} />
                   <Route path="calendar" element={<Moved to={() => '/season'} />} />
                   <Route path="forecast" element={<Moved to={(q) => withQ('/season', q, { event: 'race', s: 's' })} />} />
-                  <Route path="fitness" element={<Moved to={() => '/season'} />} />
+                  <Route path="fitness" element={<Moved to={() => '/season/form'} />} />
+                  <Route path="pmc" element={<Moved to={() => '/season/form'} />} />
                   <Route path="trends" element={<Moved to={() => '/season/year'} />} />
                   <Route path="thresholds" element={<Moved to={() => '/performance/thresholds'} />} />
                   <Route path="records" element={<Moved to={() => '/performance/records'} />} />

@@ -264,8 +264,8 @@ function FormCard({ pmc, today }: { pmc: PmcPoint[]; today: PmcPoint | undefined
             <span className="text-[13px] font-medium text-ink-2">{zone.label}</span>
           </div>
         </div>
-        <Link to="/season" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-ink">
-          Season <ArrowRight className="h-3 w-3" />
+        <Link to="/season/form" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-ink" title="Fitness, fatigue and form over time: the performance management chart">
+          PMC <ArrowRight className="h-3 w-3" />
         </Link>
       </div>
       {/* the zones as a bar, form marked on it */}

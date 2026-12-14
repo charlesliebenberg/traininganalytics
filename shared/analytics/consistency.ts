@@ -1,0 +1,33 @@
+/**
+ * Consistency, as TrainerRoad scores it: how evenly your hours are spread from week to week.
+ *
+ *   score = 100 − (SD of weekly hours ÷ average weekly hours × 100), floored at 0
+ *
+ * On a 0–100 scale, weeks without any riding included: 100 is the same hours every week, 0 is
+ * all-or-nothing (8 h, then 0 h, then 8 h…). The SD is the population's: with it, TrainerRoad's own
+ * examples come out as it says (a 4 h/week rider mostly riding 3–5 h scores 75; three weeks and a
+ * week 40% lighter, about 80).
+ */
+export type ConsistencyBand = 'erratic' | 'uneven' | 'moderate' | 'steady';
+
+export const CONSISTENCY_BANDS: { id: ConsistencyBand; label: string; min: number; max: number; hint: string }[] = [
+  { id: 'erratic', label: 'Erratic', min: 0, max: 20, hint: 'Big blocks and empty weeks' },
+  { id: 'uneven', label: 'Uneven', min: 20, max: 45, hint: 'Weeks under half your usual, often' },
+  { id: 'moderate', label: 'Moderate', min: 45, max: 65, hint: 'An occasional light week' },
+  { id: 'steady', label: 'Steady', min: 65, max: 100, hint: 'Riding every week, recovery weeks and all' },
+];
+
+/** where TrainerRoad puts the typical athlete, and a plan with a 40%-lighter recovery week every fourth */
+export const CONSISTENCY_TYPICAL = 45;
+export const CONSISTENCY_PLAN = 82;
+
+/** The score for these weeks' hours (zero weeks included); null with no riding at all to score. */
+export function consistencyScore(hours: number[]): number | null {
+  if (!hours.length) return null;
+  const mean = hours.reduce((s, h) => s + h, 0) / hours.length;
+  if (mean <= 0) return null;
+  const sd = Math.sqrt(hours.reduce((s, h) => s + (h - mean) ** 2, 0) / hours.length);
+  return Math.max(0, 100 - (sd / mean) * 100);
+}
+
+export const consistencyBand = (score: number) => CONSISTENCY_BANDS.find((b) => score < b.max) ?? CONSISTENCY_BANDS[CONSISTENCY_BANDS.length - 1];

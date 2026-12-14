@@ -28,6 +28,8 @@ export interface TrainingReviewData {
   from: string;
   to: string;
   end: string;
+  /** today, in the athlete's time zone */
+  today?: string;
   weeks: number;
   days: number;
   review: Review;
@@ -370,11 +372,11 @@ export function reviewText(d: TrainingReviewData, el: HTMLElement | null): strin
 export function ReviewCard() {
   const body = useRef<HTMLDivElement>(null);
   const [weeks, setWeeks] = useState(1);
-  const [anchor, setAnchor] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  // null: today as the athlete's time zone has it (the server's), not as this browser does
+  const [anchor, setAnchor] = useState<string | null>(null);
   const { data, isLoading, error } = useApi<TrainingReviewData>(`/review${qs({ date: anchor, weeks })}`);
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const step = (dir: number) => setAnchor((a) => format(addDays(parseISO(a), dir * weeks * 7), 'yyyy-MM-dd'));
-  const atNow = data ? data.to >= today : true;
+  const step = (dir: number) => data && setAnchor(format(addDays(parseISO(data.end), dir * weeks * 7), 'yyyy-MM-dd'));
+  const atNow = data ? data.to >= (data.today ?? data.end) : true;
   return (
     <Card
       title="Training review"
