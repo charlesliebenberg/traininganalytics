@@ -2,13 +2,20 @@
  * Consistency (shared/analytics/consistency.ts) over your complete weeks: for riding and for all
  * your training, over the last 8, 12, 26 and 52 weeks, and how the 12-week score has moved.
  * Weeks run as your preferences say; the week under way isn't counted until it's done.
+ *
+ * And the weeks ahead, to the end of the four weeks TrainerRoad's plan is followed for: what's done
+ * of the week under way and what's still planned, for the page to score as they are or as you
+ * change them (a break, an easy week).
  */
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns';
 import { CONSISTENCY_PLAN, CONSISTENCY_TYPICAL, consistencyBand, consistencyScore } from '../shared/analytics/consistency';
 import { getPreferences, q } from './db';
 import { firstActivityDate, today } from './aggregate';
+import { futurePlanClause, planHorizon, planSource } from './plan-source';
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
+/** seconds as hours, to the nearest 36 seconds */
+const hours = (s: number) => Math.round((s / 3600) * 100) / 100;
 const WINDOWS = [8, 12, 26, 52];
 /** the window the headline and its history use */
 const MAIN = 12;
@@ -56,7 +63,40 @@ export function consistency() {
     windows,
     weeks: weeks.slice(-52).map((w) => ({ start: w.start, hours: Math.round(w.hours * 100) / 100, ride: Math.round(w.ride * 100) / 100 })),
     history,
+    ahead: ahead(t, thisWeek),
     typical: CONSISTENCY_TYPICAL,
     plan: CONSISTENCY_PLAN,
   };
+}
+
+/**
+ * The week under way and each after it that ends by the plan's horizon: hours done so far (the week
+ * under way only) and hours still planned from today on, TrainerRoad's when it plans.
+ */
+function ahead(t: string, thisWeek: string) {
+  const horizon = planHorizon(t);
+  const weeks: {
+    start: string;
+    done: { hours: number; ride: number };
+    planned: { hours: number; ride: number };
+    sessions: { date: string; title: string; sport: string; hours: number }[];
+  }[] = [];
+  for (let ws = thisWeek; iso(addDays(parseISO(ws), 6)) <= horizon; ws = iso(addDays(parseISO(ws), 7))) {
+    const we = iso(addDays(parseISO(ws), 6));
+    const done = ws === thisWeek ? q.all<{ sport: string; s: number }>('SELECT sport, moving_time AS s FROM activities WHERE local_date >= ? AND local_date <= ?', ws, t) : [];
+    const planned = q.all<{ date: string; title: string; sport: string; s: number }>(
+      `SELECT date, title, sport, COALESCE(planned_duration, 0) AS s FROM planned_workouts WHERE date >= ? AND date <= ? AND activity_id IS NULL ${futurePlanClause()} ORDER BY date, sort_order`,
+      ws < t ? t : ws,
+      we,
+      t,
+    );
+    const sum = (xs: { sport: string; s: number }[], ride: boolean) => hours(xs.reduce((a, x) => a + (!ride || x.sport === 'ride' ? x.s : 0), 0));
+    weeks.push({
+      start: ws,
+      done: { hours: sum(done, false), ride: sum(done, true) },
+      planned: { hours: sum(planned, false), ride: sum(planned, true) },
+      sessions: planned.filter((p) => p.s > 0).map((p) => ({ date: p.date, title: p.title, sport: p.sport, hours: hours(p.s) })),
+    });
+  }
+  return { horizon, source: planSource(), weeks };
 }

@@ -48,9 +48,19 @@ export interface PlanChanges {
 }
 
 /**
+ * A workout's name as both ways in agree on it: the account calls an open ride "Solo ride" where the
+ * calendar export says "Solo Ride", and names a workout's level ("Antelope +2") the export leaves off.
+ */
+export const sameWorkoutName = (a: string, b: string) => {
+  const plain = (s: string) => s.replace(/\s+[+-]\d+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return plain(a) === plain(b);
+};
+
+/**
  * Bring the calendar's workouts and races from `source` in line with `plan`. A workout is found
  * again by its id, else by its day and name (one re-created under a new id, or read the other way
- * in), so a ride matched to it stays matched; one moved to another day lets go of its ride.
+ * in), so a ride matched to it stays matched; one moved to another day lets go of its ride. Where
+ * reading it the other way in left two of the same workout on a day, the one with the ride stays.
  */
 export function applyExternalPlan(source: Source, plan: ExternalPlan): PlanChanges {
   const counts: PlanChanges = { added: 0, changed: 0, removed: 0 };
@@ -63,9 +73,18 @@ export function applyExternalPlan(source: Source, plan: ExternalPlan): PlanChang
     for (const w of inPlan(plan.workouts)) {
       let r = byId.get(w.id);
       if (r && claimed.has(r.id)) r = undefined;
-      r ??= rows.find((x) => !claimed.has(x.id) && !incoming.has(x.external_id) && x.date === w.date && x.title === w.title);
+      const same = (x: (typeof rows)[number]) => !claimed.has(x.id) && !incoming.has(x.external_id) && x.date === w.date && sameWorkoutName(x.title, w.title);
+      // this workout twice, the other copy (read the other way in) with the ride: that copy stays
+      const twin = r && r.activity_id == null ? rows.find((x) => x.id !== r!.id && x.activity_id != null && same(x)) : undefined;
+      if (r && twin) {
+        q.run('DELETE FROM planned_workouts WHERE id = ?', r.id);
+        claimed.add(r.id);
+        counts.removed++;
+        r = twin;
+      }
+      r ??= rows.find(same);
       // intervals that couldn't be read this time stay, while it's the same workout
-      const structure = w.structure ? JSON.stringify(w.structure) : r && r.title === w.title ? r.structure : null;
+      const structure = w.structure ? JSON.stringify(w.structure) : r && sameWorkoutName(r.title, w.title) ? r.structure : null;
       if (!r) {
         q.run(
           `INSERT INTO planned_workouts(date, sport, title, description, structure, planned_duration, planned_tss, planned_if, source, external_id, sort_order)

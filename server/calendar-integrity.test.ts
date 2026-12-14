@@ -98,5 +98,31 @@ describe('calendar links', () => {
     expect(db.getActivity(id)?.plannedId).toBeNull();
     expect(db.q.get('SELECT activity_id FROM planned_workouts WHERE id = ?', plannedId)?.activity_id).toBeNull();
   });
+
+  it('keeps one of a workout read both ways in, the copy with the ride', async () => {
+    const { applyExternalPlan } = await import('./external-plan');
+    const base = { sport: 'ride' as const, description: null, tss: 20, if: null, structure: null };
+    const rows = () => db.q.all("SELECT title, external_id, planned_duration, activity_id FROM planned_workouts WHERE source = 'trainerroad' ORDER BY id");
+    // the account's reading, and the ride done to it
+    applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [{ ...base, id: 'acct-1', date: '2027-01-05', title: 'Solo ride', duration: 600 }] });
+    const id = ride();
+    // the calendar export's, named its way: the same workout, the ride still on it
+    const cal = { ...base, id: 'acct-1_20270105T000000Z', date: '2027-01-05', title: 'Solo Ride', duration: 900 };
+    expect(applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [cal] })).toEqual({ added: 0, changed: 1, removed: 0 });
+    expect(rows()).toEqual([{ title: 'Solo Ride', external_id: cal.id, planned_duration: 900, activity_id: id }]);
+    // two copies left by an earlier reading: the one with the ride stays, taking the export's details
+    db.q.run('UPDATE planned_workouts SET title = ?, external_id = ? WHERE activity_id = ?', 'Solo ride', 'acct-1', id);
+    db.q.run("INSERT INTO planned_workouts(date, sport, title, planned_duration, source, external_id) VALUES('2027-01-05', 'ride', 'Solo Ride', 900, 'trainerroad', ?)", cal.id);
+    expect(applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [cal] })).toEqual({ added: 0, changed: 1, removed: 1 });
+    expect(rows()).toEqual([{ title: 'Solo Ride', external_id: cal.id, planned_duration: 900, activity_id: id }]);
+    expect(db.getActivity(id)?.plannedId).not.toBeNull();
+    // a workout's level, which the export leaves off, is the same workout too
+    applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [{ ...base, id: 'acct-2', date: '2027-01-05', title: 'Antelope +2', duration: 600 }] });
+    expect(applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [{ ...base, id: 'cal-2', date: '2027-01-05', title: 'Antelope', duration: 600 }] })).toMatchObject({ added: 0 });
+    // and two of the same on a day, both in the plan, stay two
+    const twice = [1, 2].map((n) => ({ ...base, id: `cal-${n + 2}`, date: '2027-01-06', title: 'Solo Ride', duration: 600 }));
+    applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: twice });
+    expect(db.q.get("SELECT COUNT(*) AS n FROM planned_workouts WHERE date = '2027-01-06'")?.n).toBe(2);
+  });
 });
 
