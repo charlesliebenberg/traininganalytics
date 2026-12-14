@@ -173,3 +173,8 @@ export function topEfforts(metric: EffortMetric, duration: number, from: string,
 export function ridePower(id: number): Uint16Array | null {
   return series(id, 'ride').power;
 }
+
+/** A ride's second-by-second heart rate (gaps filled), kept alongside its power. */
+export function rideHeartRate(id: number): Uint8Array | null {
+  return series(id, 'ride').hr;
+}
