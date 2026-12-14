@@ -132,12 +132,85 @@ What it showed:
    The FTP line starts from your FTP, a threshold rather than a best 20 minutes, which is why its
    own row isn't the lowest.
 
+## Ride signatures (ml/ride_signature.py)
+
+The fitness model reads each ride as load (TSS by intensity) and its best 20 minutes. This round
+asked whether a model that also reads what each ride *showed* — its power curve, its NP, its heart
+rate — forecasts the 20 minutes you'd ride in a hard fortnight better, one to four weeks ahead
+(TrainerRoad's AI FTP Detection reads every ride's power in the same spirit). The answer is in the
+app as a second opinion beside the fitness model.
+
+**Data.** The OpenData sample was fetched again (`opendata_fetch.py`), keeping GoldenCheetah's
+heart-rate metrics as well: each ride's best 1–20 minutes of heart rate, the heart rate during its
+best 1, 5, 10 and 20 minutes of power, efficiency factor (NP ÷ average heart rate) and TRIMP.
+102,292 of the 424 riders' rides have power and heart rate. Your export adds the same from the
+app's 1 Hz streams.
+
+**What it reads**, the morning of the forecast, with power against the last six weeks' best 20
+minutes and heart rate as a share of the year's highest 1-minute heart rate:
+
+- **power curve:** the best 5 s, 1, 5, 20 and 60 minutes of the last 2, 6 and 13 weeks; the best 10
+  minutes of the last 2 and 6 weeks; the highest NP of a ride of an hour or more (2 and 6 weeks)
+  and of 20 minutes or more (6 weeks); and how many days in six weeks came within 10 % of that best;
+- **heart rate:** during the best 5, 10 and 20 minutes (was the best a maximal effort?); the
+  highest 5- and 20-minute heart rates; the most power per heart rate at a best 10 or 20 minutes,
+  over 2 and 6 weeks (a sub-maximal session still says something); efficiency factor against what
+  the rider's own intensity predicts, 2 and 6 weeks, and its slope; decoupling on rides over 75
+  minutes; how much of the riding had heart rate;
+- **load**, as the trees had it before: fitness and fatigue by intensity, recent bests, days since
+  the best, the fitness model's change, and the riding ahead (in the app, TrainerRoad's plan).
+
+The best 10 minutes came last, from a test case: a 5 × 10-minute session, ridden at a lower heart
+rate than the same power had taken days before, moved nothing, because a session's best 20
+minutes take in its recoveries.
+
+**How.** LightGBM, trained on fortnights ridden near one's best (L1 loss, the target the log of the
+best 20 minutes against the six-week best), 150 rounds (in cross-validation over all 424 riders,
+100 to 800 were within 0.07 points of each other), three seeds averaged. The app runs the 450
+trees exported from Python ([`server/models/ride-signature.json`](../server/models/ride-signature.json))
+on the same 60 features, computed in TypeScript
+([`shared/analytics/ride-signature.ts`](../shared/analytics/ride-signature.ts)) and checked against
+Python's feature by feature (`signature_fixture.py`).
+
+| Off by, near-best fortnights (7 / 14 / 21 / 28 days) | You | 106 riders held out |
+|---|---|---|
+| **Trees reading each ride** | **3.4 / 3.7 / 4.0 / 4.2 %** | **4.8 / 5.0 / 5.4 / 5.7 %** |
+| The same trees, on load alone | 3.8 / 4.0 / 4.1 / 4.3 % | 4.9 / 5.1 / 5.4 / 5.7 % |
+| The fitness model's forecast (the app's 20-minute power) | 3.7 / 4.0 / 4.1 / 4.3 % | 5.2 / 5.5 / 5.8 / 6.1 % |
+| The trees and the fitness model, averaged | 3.5 / 3.7 / 3.8 / 4.1 % | 4.9 / 5.1 / 5.5 / 5.8 % |
+
+Cross-validated over all 424 riders (4-fold: every rider tested once, by trees that never saw them;
+the differences are paired, on the same forecasts, with 95 % intervals from resampling riders),
+in percentage points of error at 7 / 14 / 21 / 28 days:
+
+| Against the same trees on load alone | |
+|---|---|
+| + power curve and NP | −0.08 / −0.07 / −0.06 / −0.05 (interval −0.13 to −0.03 at 7 days, −0.10 to +0.01 at 28) |
+| + heart rate | −0.07 / −0.07 / −0.06 / −0.05 |
+| + the best 10 minutes, and the heart rate it took (shipped) | **−0.09 / −0.09 / −0.08 / −0.08** (every interval below zero) |
+| the best 10 minutes against everything before it | −0.02 / −0.02 / −0.02 / −0.02 (every interval below zero) |
+
+What it showed:
+
+1. **Reading each ride helps, a little.** About 0.1 points, one to four weeks out, on riders the
+   trees never saw; 0.1–0.4 on you.
+2. **Heart rate during the best 20 minutes added almost nothing over the power curve**, even for
+   riders whose six-week best was ridden at under 90 % of their top heart rate, where a sub-maximal
+   best should say most. Power per heart rate at a session's best 10 minutes added a little more.
+   Heart rate on one ride is a weak signal: fatigue, heat and how the effort started move it too.
+3. **Most of the trees' lead over the fitness model on unseen riders is how they're trained**
+   (on fortnights ridden near one's best, reading the model's change): the same trees on load
+   alone come within 0.1 points. The fitness model stays the main one in the app because it says
+   what each ride did; the trees can't.
+4. **What the trees lean on** (share of gain): load and recent bests 53 %, power curve and NP
+   28 %, heart rate 20 %.
+
 ## Reproduce
 
 ```bash
 pip install numpy scipy lightgbm torch chronos-forecasting
 python3 ml/opendata_list.py gc/athletes.json            # every athlete file in the OSF project
-python3 ml/opendata_fetch.py gc 800                     # a random 800 (seed 7), summaries only
+python3 ml/opendata_fetch.py gc 800                     # a random 800 (seed 7), summaries only (with heart rate)
 DB_PATH=data/real.db npx tsx ml/export-athlete.ts me    # your history, from the app's database
 python3 ml/dataset.py gc/rides me dataset.pkl           # both as daily series
 python3 ml/backtest.py dataset.pkl                      # persistence, previous model, fitness–fatigue, pooled, LightGBM
@@ -148,4 +221,8 @@ python3 ml/final.py dataset.pkl results-final.json      # the shipped model agai
 python3 ml/four_weeks.py dataset.pkl results-4wk.json  # one to four weeks ahead: anchors, blends, retrained trees
 python3 ml/fit_prior.py dataset.pkl shared/analytics/fitness-prior.ts   # the prior, and the 7–28 day ranges the app ships
 python3 ml/parity_fixture.py                            # the numbers the TypeScript port is tested against
+python3 ml/ride_signature.py gc/rides me results-sig.json --save sig   # ride signatures: each feature set, validated
+python3 ml/ride_signature.py gc/rides me --save sig --cv               # 4-fold over all 424, paired intervals
+python3 ml/ride_signature.py gc/rides me --save sig --export server/models/ride-signature.json   # the trees the app runs
+python3 ml/signature_fixture.py server/models/ride-signature.json server/ride-signature.fixture.json   # their parity numbers
 ```

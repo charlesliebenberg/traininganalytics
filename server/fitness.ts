@@ -28,11 +28,13 @@ function ftpScale(b: Built) {
   return now && ftp > 0 ? ftp / now : 0.95;
 }
 
-interface Built {
+export interface Built {
   key: string;
   start: string;
   todayIndex: number;
   days: Day[];
+  /** the threshold that could be known each morning (95 % of the 90 days' best 20 minutes before it) */
+  ftp: number[];
   /** days with the plan's load ahead, at the completion you usually manage */
   usual: Day[];
   fit: FitnessFit | null;
@@ -61,6 +63,9 @@ function signature(t: string) {
   const p = q.get('SELECT COUNT(*) AS n, MAX(id) AS m, SUM(COALESCE(planned_tss, 0)) AS s, MAX(date) AS d, SUM(activity_id IS NOT NULL) AS done FROM planned_workouts');
   return [t, a?.n, a?.u, p?.n, p?.m, p?.s, p?.d, p?.done].join('|');
 }
+
+/** The fitness model as built for today: its daily series (ahead, as planned) and capacity. */
+export const fitnessSeries = () => build();
 
 function build(): Built {
   const t = today();
@@ -132,6 +137,7 @@ function build(): Built {
     start,
     todayIndex,
     days,
+    ftp,
     usual,
     fit,
     cap: fit ? capacitySeries(days, fit) : [],

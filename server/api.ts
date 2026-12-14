@@ -31,6 +31,7 @@ import * as comeback from './comeback';
 import { forecast } from './forecast';
 import { consistency } from './consistency';
 import { activityEffect, fitnessReport } from './fitness';
+import { rideSignatureReport } from './ride-signature';
 import { journal, journalWeek } from './journal';
 import { activityInsights, aerobicTrend, latestInsights } from './aerobic';
 import { keySets, trainingReview } from './sessions';
@@ -680,6 +681,8 @@ api.get('/fitness', (c) => {
   const from = c.req.query('from');
   return c.json(fitnessReport(from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : undefined));
 });
+/** A second forecast, from what each ride showed (power curve, NP, heart rate) as well as its load: the ride-signature model. */
+api.get('/fitness/signature', (c) => c.json(rideSignatureReport()));
 /** The training week by week, newest first: `before` a week to page back from. */
 api.get('/journal/week', (c) => {
   const start = c.req.query('start');

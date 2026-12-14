@@ -8,7 +8,7 @@ import { alpha, useTokens } from '../../lib/theme';
 import { useInspect, useInspectLink } from '../../lib/inspect';
 import { fmtDate, iso } from '../../lib/format';
 import { activityTitle, typeColor, TYPE_LABEL } from '../../lib/session';
-import { BAND_HINT, BAND_LABEL, bandColor, useFitness, useForecast, wattsDelta, type FitnessDay, type FitnessReport } from '../../lib/forecast';
+import { BAND_HINT, BAND_LABEL, bandColor, useFitness, useForecast, useSignature, wattsDelta, type FitnessDay, type FitnessReport } from '../../lib/forecast';
 import { Chart, axisStyle, legendStyle, tipRow, tooltipStyle, valueAxis } from '../../components/Chart';
 import { BandSplit, niceBounds, RangeBar, showsFtp } from '../../components/fitness';
 import { Card, PageHeader, Segmented, Skeleton } from '../../components/ui';
@@ -93,6 +93,8 @@ export function Fitness() {
         </div>
         <HoldsUp report={data} />
       </section>
+
+      <RideSignature />
 
       {/* ---- day by day ---- */}
       <Card
@@ -320,6 +322,143 @@ function Rides({ report }: { report: FitnessReport }) {
   );
 }
 
+/**
+ * A second opinion from what each ride showed: the ride-signature model's forecast of the best 20
+ * minutes you'd ride in a hard fortnight, beside the fitness model's and the two together; what it
+ * reads in your recent riding; and how good it has been, honestly.
+ */
+function RideSignature() {
+  const t = useTokens();
+  const r = useSignature();
+  const s = r.data;
+  if (r.isLoading) return <Skeleton className="h-[360px] !rounded-2xl" />;
+  if (!s) return null;
+  const reads = s.reads;
+  const err = s.model.error;
+  const range = (v: number[]) => `${v[0].toFixed(1)}–${v[v.length - 1].toFixed(1)}%`;
+  const parts = [
+    { k: 'load', label: 'Load and recent bests', color: t.ctl },
+    { k: 'curve', label: 'Power curve and NP', color: t.power },
+    { k: 'heart', label: 'Heart rate', color: t.hr },
+  ] as const;
+  const hrNote = (pct: number | null) => (pct == null ? 'no heart rate' : `at ${Math.round(pct)}% of your top heart rate${pct >= 93 ? ', close to flat out' : pct < 88 ? ', short of flat out' : ''}`);
+  const cell = (v: number | null, strong = false) => (
+    <>
+      <span className={strong ? 'font-semibold text-ink' : 'text-ink-2'}>{v != null ? `${v} W` : '–'}</span>
+      {v != null && reads?.best20 != null && <span className="block text-[11px] text-muted">{wattsDelta(v - reads.best20)}</span>}
+    </>
+  );
+  return (
+    <Card title="A second opinion, from what your rides show" subtitle={`Trees learned from ${s.model.riders} riders’ rides read each ride’s power curve, NP and heart rate, as well as its load. Both models forecast the same thing: the best 20 minutes you’d ride in a hard fortnight, not the FTP line.`}>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          {reads?.best20 != null && (
+            <p className="text-[13px] leading-5 text-ink-2">
+              Your best 20 minutes of the last six weeks: <b className="tnum font-semibold text-ink">{reads.best20} W</b>
+              {reads.best20Date && <> ({fmtDate(reads.best20Date, 'd MMM')})</>}
+              {reads.best20Hr != null && <>, {hrNote(reads.best20Hr)}</>}.
+            </p>
+          )}
+          {s.forecasts.length ? (
+            <table className="tnum mt-3 w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-line text-[11.5px] text-muted">
+                  <th className="py-2 pr-2 text-left font-medium">Ahead</th>
+                  <th className="px-2 py-2 text-right font-medium">Ride signatures</th>
+                  <th className="px-2 py-2 text-right font-medium">Fitness model</th>
+                  <th className="py-2 pl-2 text-right font-medium">Both</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.forecasts.map((f) => (
+                  <tr key={f.h} className="border-b border-line/60 align-top last:border-0">
+                    <td className="py-2 pr-2 text-ink-2">
+                      {f.h / 7} {f.h === 7 ? 'week' : 'weeks'}
+                      <span className="block text-[11px] text-muted">{fmtDate(f.date, 'EEE d MMM')}</span>
+                    </td>
+                    <td className="px-2 py-2 text-right">{cell(f.trees, true)}</td>
+                    <td className="px-2 py-2 text-right">{cell(f.fitness)}</td>
+                    <td className="py-2 pl-2 text-right">{cell(f.both)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="mt-3 text-[13px] text-muted">Forecasts ahead need TrainerRoad’s plan: like the fitness model, the trees read the riding planned.</p>
+          )}
+          <p className="mt-3 text-[12px] leading-5 text-muted">
+            Off by {range(err.me.trees)} on your history, one to four weeks out (the fitness model: {range(err.me.shipped)}; the two together: {range(err.me.both)}). On 106 riders it never saw, {range(err.others.trees)} ({range(err.others.shipped)}).
+          </p>
+        </div>
+
+        <div className="min-w-0">
+          <div className="eyebrow">What it reads</div>
+          {reads ? (
+            <dl className="mt-1 text-[13px]">
+              {(
+                [
+                  ['Best 20 min, last 2 weeks', reads.best20Recent != null ? `${reads.best20Recent} W` : '–', reads.best20Recent != null ? hrNote(reads.best20RecentHr) : 'no 20-minute effort'],
+                  [
+                    'Best 10 min, last 2 weeks',
+                    reads.best10Recent != null ? `${reads.best10Recent} W` : '–',
+                    reads.best10Recent == null
+                      ? 'no 10-minute effort'
+                      : [reads.best10RecentDate ? fmtDate(reads.best10RecentDate, 'd MMM') : null, reads.best10RecentHr != null ? `at ${Math.round(reads.best10RecentHr)}% of your top heart rate` : null, reads.best10PerHrHigh ? 'your most power per heartbeat over 10 minutes in six weeks' : null].filter(Boolean).join(' · '),
+                  ],
+                  ['Best 5 min, last 6 weeks', reads.best5 != null ? `${reads.best5} W` : '–', [reads.best5Hr != null ? `at ${Math.round(reads.best5Hr)}% of your top heart rate` : null, reads.best5Long != null ? `${reads.best5Long} W over 13 weeks` : null].filter(Boolean).join(' · ')],
+                  ['Best hour, last 6 weeks', reads.best60 != null ? `${reads.best60} W` : '–', reads.np60 != null ? `highest NP of an hour or more: ${reads.np60} W` : ''],
+                  [
+                    'Efficiency, last 2 weeks',
+                    reads.efficiency14 != null ? `${reads.efficiency14 > 0 ? '+' : ''}${reads.efficiency14.toFixed(1)}%` : '–',
+                    `power per heartbeat against your year at the same intensity${reads.efficiency42 != null ? ` · 6 weeks: ${reads.efficiency42 > 0 ? '+' : ''}${reads.efficiency42.toFixed(1)}%` : ''}`,
+                  ],
+                  ['Decoupling, long rides', reads.decoupling != null ? `${reads.decoupling.toFixed(1)}%` : '–', 'heart rate drift against power on rides over 75 minutes, last 6 weeks'],
+                  ['Heart rate', reads.hrShare != null ? `${Math.round(reads.hrShare)}% of rides` : '–', `riding days with it, last 6 weeks${reads.topHr != null ? ` · top 1 minute this year: ${reads.topHr} bpm` : ''}`],
+                ] as const
+              ).map(([label, value, note]) => (
+                <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-line/60 py-2 last:border-0">
+                  <dt className="text-ink-2">
+                    {label}
+                    {note && <span className="block text-[11px] leading-4 text-muted">{note}</span>}
+                  </dt>
+                  <dd className="tnum text-right font-semibold text-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-2 text-[13px] text-muted">It needs a best 20 minutes in the last three months to read from.</p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <span className="eyebrow">What the trees lean on</span>
+          <span className="text-[11.5px] text-muted">
+            {s.model.trees} trees, {s.model.riders} riders
+          </span>
+        </div>
+        <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-surface-2">
+          {parts.map((p) => (
+            <div key={p.k} style={{ width: `${s.model.families[p.k]}%`, background: p.color }} />
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
+          {parts.map((p) => (
+            <span key={p.k} className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
+              {p.label} <b className="tnum font-semibold text-ink">{s.model.families[p.k]}%</b>
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 text-[12px] leading-5 text-muted">
+          Reading each ride helps, a little. On riders the trees never saw, it took about 0.1 points off their error, one to four weeks out. That’s small, but it held up in cross-validation. On your history it took off 0.1–0.4. Heart rate during a ride’s best 20 minutes added almost nothing over the power curve. An interval session’s best 10 minutes, and the heart rate they took, added a little more. Expect it mostly to agree with the fitness model. Where they differ, the two together have been closest on your history.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
 /** How you respond: what 100 TSS of each kind of riding adds, for you and for the typical rider. */
 function Response({ report }: { report: FitnessReport }) {
   const t = useTokens();
@@ -374,11 +513,14 @@ function Response({ report }: { report: FitnessReport }) {
  */
 const RESULTS: { name: string; note: string; me: number[]; others: number[]; app?: string }[] = [
   { name: 'Recent best and the model, half each', note: 'the model’s change, on a level halfway between your best of the last six weeks and the model’s own', me: [3.7, 4.0, 4.1, 4.3], others: [5.2, 5.5, 5.8, 6.1], app: '20-minute power' },
+  { name: 'Ride signatures', note: 'trees that read each ride’s power curve, NP and heart rate, as well as its load', me: [3.4, 3.7, 4.0, 4.2], others: [4.8, 5.0, 5.4, 5.7], app: 'second opinion' },
+  { name: 'Ride signatures and the model, together', note: 'the two forecasts above, averaged', me: [3.5, 3.7, 3.8, 4.1], others: [4.9, 5.1, 5.5, 5.8] },
+  { name: 'The same trees, on load alone', note: 'without what each ride showed', me: [3.8, 4.0, 4.1, 4.3], others: [4.9, 5.1, 5.4, 5.7] },
   { name: 'A blend of the two', note: 'the model and your six-week best, averaged', me: [3.8, 4.1, 4.3, 4.5], others: [5.1, 5.4, 5.7, 6.0] },
   { name: 'The model’s change, on today’s FTP', note: 'your FTP carried forward by what the model expects', me: [4.9, 4.9, 4.9, 5.0], others: [6.1, 6.4, 6.7, 7.0], app: 'the FTP line' },
   { name: 'Best of the last 6 weeks', note: 'assumes nothing changes', me: [4.6, 5.0, 5.2, 5.3], others: [5.5, 5.9, 6.5, 7.0] },
   { name: 'The model alone', note: 'at its own level', me: [4.9, 5.2, 5.3, 5.5], others: [7.1, 7.3, 7.5, 7.6] },
-  { name: 'Gradient-boosted trees', note: 'LightGBM trained on 318 riders for these horizons', me: [5.4, 5.6, 6.0, 6.1], others: [5.5, 5.6, 5.9, 6.1] },
+  { name: 'Gradient-boosted trees, first round', note: 'on load and recent bests, trained on every fortnight', me: [5.4, 5.6, 6.0, 6.1], others: [5.5, 5.6, 5.9, 6.1] },
   { name: 'The previous model', note: 'capacity from long-term load', me: [4.9, 5.2, 5.6, 5.8], others: [7.3, 7.8, 8.2, 8.5] },
 ];
 
@@ -440,8 +582,8 @@ function HowGood() {
       </div>
       <p className="mt-3 text-[12px] leading-5 text-muted">
         {who === 'me'
-          ? 'Closest on your history: what you’ve ridden lately and what the model says you’re capable of, together, moved by the model’s change. Damping the change (half of it, or none) made every forecast worse, so the FTP line carries all of it; it starts from your FTP, a threshold rather than a best 20 minutes. A network fine-tuned to you and a pretrained forecasting model were well behind in the first round (7.8–15.9% two to four weeks out).'
-          : 'On riders the model never saw, the same two forecasts lead; trees come close at three and four weeks, but further off for you, and they can’t say what each ride did. Repeating your recent best is hard to beat a week out and falls behind after.'}
+          ? 'Closest on your history: the ride-signature trees one and two weeks out, and the trees and the fitness model together three and four weeks out. Of the fitness model’s own forecasts, the one shown is closest: what you’ve ridden lately and what the model says you’re capable of, together, moved by the model’s change. Damping the change (half of it, or none) made every forecast worse, so the FTP line carries all of it; it starts from your FTP, a threshold rather than a best 20 minutes. A network fine-tuned to you and a pretrained forecasting model were well behind in the first round (7.8–15.9% two to four weeks out).'
+          : 'On riders they never saw, the ride-signature trees lead by 0.3–0.4 points. Most of that is how they’re trained, on fortnights ridden near one’s best and reading the model’s change: the same trees on load alone do nearly as well. What each ride showed adds about 0.1 points. The fitness model stays the main one because it says what each ride did; trees can’t. Repeating your recent best is hard to beat a week out and falls behind after.'}
       </p>
     </Card>
   );

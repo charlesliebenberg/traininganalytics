@@ -12,16 +12,20 @@ import { CURVE_DURATIONS } from '../shared/analytics/series';
 import { aerobicTrend } from '../server/aerobic';
 import { trainerRoadRide } from '../server/trainerroad-insights';
 import { workoutMetrics } from '../shared/analytics/workout';
+import { hrDuringBest } from '../shared/analytics/ride-signature';
 import type { WorkoutStructure } from '../shared/types';
 
 const out = process.argv[2];
 if (!out) throw new Error('usage: export-athlete.ts <out-dir>');
 mkdirSync(out, { recursive: true });
 const DURS = [5, 15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2700, 3600];
+// heart rate as GoldenCheetah's metrics carry it: the best average over 1-20 minutes, and the average during the best 1, 5, 10 and 20 minutes of power
+const HR_PEAK = [60, 120, 180, 300, 480, 600, 1200];
+const HR_AT = [60, 300, 600, 1200];
 
 const rows = q.all<Record<string, any>>(
   `SELECT id, local_date, start_time, sport, moving_time, work, avg_power, np, avg_hr, max_hr, decoupling,
-          COALESCE(tss_override, tss) AS tss, ftp_used, trainer, curves, session, has_power
+          COALESCE(tss_override, tss) AS tss, ftp_used, trainer, curves, session, has_power, has_hr, trimp
      FROM activities ORDER BY start_time`,
 );
 const rides = rows.map((r) => {
@@ -32,10 +36,24 @@ const rides = rows.map((r) => {
     const v = curves?.power?.[i];
     if (i >= 0 && v != null) best[d] = v;
   }
+  const hrp: Record<number, number> = {};
+  for (const d of HR_PEAK) {
+    const i = CURVE_DURATIONS.indexOf(d);
+    const v = curves?.hr?.[i];
+    if (i >= 0 && v != null && v > 0) hrp[d] = v;
+  }
+  const hra: Record<number, number> = {};
   // the time spent at each power, in GoldenCheetah's 10 W bins
   let pdist: [number, number][] | null = null;
   if (r.has_power) {
     const s = loadStreams(r.id);
+    if (s?.watts && r.has_hr && s.heartrate) {
+      const watts = Float64Array.from(s.watts, (v) => v ?? 0);
+      for (const d of HR_AT) {
+        const v = hrDuringBest(watts, s.heartrate, d);
+        if (v != null) hra[d] = v;
+      }
+    }
     if (s?.watts) {
       const bins = new Map<number, number>();
       for (let i = 0; i < s.watts.length; i++) {
@@ -59,6 +77,10 @@ const rides = rows.map((r) => {
     hr: r.avg_hr,
     hrmax: r.max_hr,
     dec: r.decoupling,
+    ef: r.np && r.avg_hr ? r.np / r.avg_hr : null,
+    trimp: r.trimp,
+    hrp,
+    hra,
     tss: r.tss,
     ftp: r.ftp_used,
     trainer: !!r.trainer,

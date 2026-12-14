@@ -127,6 +127,55 @@ export const useForecast = (eventId: number | null = null, enabled = true) => us
 /** Your fitness day by day, from `from` (a year back by default) to the end of the plan. */
 export const useFitness = (from?: string) => useApi<FitnessReport | null>(`/fitness${qs({ from: from ?? null })}`, { staleTime: 60_000, placeholderData: (p) => p });
 
+/**
+ * The ride-signature model (server/ride-signature.ts): trees that read what each ride showed —
+ * power curve, NP, heart rate — as well as its load. Its forecast of the best 20 minutes you'd ride
+ * in a hard fortnight, one to four weeks ahead under the plan, beside the fitness model's.
+ */
+export interface SignatureReport {
+  today: string;
+  plan: { source: PlanInfo['source']; horizon: string };
+  /** W; `both` is the two forecasts' geometric mean */
+  forecasts: { h: number; date: string; trees: number | null; fitness: number | null; both: number | null }[];
+  /** what it read this morning: W, and heart rate as % of the year's highest 1-minute heart rate */
+  reads: {
+    best20: number | null;
+    best20Date: string | null;
+    best20Hr: number | null;
+    best20Recent: number | null;
+    best20RecentHr: number | null;
+    /** the best 10 minutes of the last two weeks (an interval session's best work) and the heart rate it took */
+    best10Recent: number | null;
+    best10RecentDate: string | null;
+    best10RecentHr: number | null;
+    /** the most power per heart rate at a best 10 minutes in six weeks came in the last two */
+    best10PerHrHigh: boolean;
+    best5: number | null;
+    best5Hr: number | null;
+    best5Long: number | null;
+    best60: number | null;
+    np60: number | null;
+    /** NP per heartbeat against what your intensity predicts, last 2 and 6 weeks, % */
+    efficiency14: number | null;
+    efficiency42: number | null;
+    /** median on rides of 75+ minutes, last 6 weeks, % */
+    decoupling: number | null;
+    topHr: number | null;
+    /** of the last six weeks' rides, the share with heart rate, % */
+    hrShare: number | null;
+  } | null;
+  model: {
+    riders: number;
+    trees: number;
+    /** off by, on average (% of the actual), at 1-4 weeks: on you, and on 106 riders it never saw */
+    error: Record<'me' | 'others', Record<'trees' | 'shipped' | 'both', number[]>>;
+    /** share of what the trees lean on, % */
+    families: Record<'load' | 'curve' | 'heart', number>;
+  };
+}
+
+export const useSignature = () => useApi<SignatureReport | null>('/fitness/signature', { staleTime: 60_000 });
+
 /** The three kinds of riding the model tells apart, by power against FTP. */
 export const BAND_LABEL = ['Below threshold', 'Around threshold', 'Above threshold'] as const;
 export const BAND_SHORT = ['Endurance', 'Threshold', 'VO2+'] as const;
