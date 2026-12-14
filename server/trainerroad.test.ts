@@ -583,10 +583,11 @@ describe('TrainerRoad’s calendar export, read', () => {
     expect(entryText('Intensity Factor: 0.8\nA steady ride.')).toMatchObject({ tss: null, if: 0.8, words: 'Intensity Factor: 0.8\nA steady ride.' });
   });
 
-  it('tells time in the gym from riding, which everything else on the plan is taken for', async () => {
+  it('tells strength work from riding, which everything else on the plan is taken for', async () => {
     const { sportOf } = await import('./providers/trainerroad');
-    expect(['Gym', 'Strength', 'Weights', 'Weight training'].map((n) => sportOf(n))).toEqual(['strength', 'strength', 'strength', 'strength']);
-    expect(['Antelope +2', 'Solo Ride', 'Easy', 'Gym bike', 'Run'].map((n) => sportOf(n))).toEqual(['ride', 'ride', 'ride', 'ride', 'run']);
+    expect(['Strength', 'Weights', 'Weight training'].map((n) => sportOf(n))).toEqual(['strength', 'strength', 'strength']);
+    // "Gym" is a ride on the gym's bike
+    expect(['Gym', 'Antelope +2', 'Solo Ride', 'Easy', 'Run'].map((n) => sportOf(n))).toEqual(['ride', 'ride', 'ride', 'ride', 'run']);
   });
 });
 
