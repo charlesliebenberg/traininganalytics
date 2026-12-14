@@ -124,5 +124,20 @@ describe('calendar links', () => {
     applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: twice });
     expect(db.q.get("SELECT COUNT(*) AS n FROM planned_workouts WHERE date = '2027-01-06'")?.n).toBe(2);
   });
+
+  it('knows a workout by its name however TrainerRoad spaces it or names its level', async () => {
+    const { applyExternalPlan, sameWorkoutName } = await import('./external-plan');
+    expect(sameWorkoutName('Antelope +2 ', 'Antelope')).toBe(true);
+    expect(sameWorkoutName('Gibbs -1', 'gibbs')).toBe(true);
+    expect(sameWorkoutName('Solo  ride', 'Solo Ride')).toBe(true);
+    expect(sameWorkoutName('Antelope', 'Pettit')).toBe(false);
+    // the account's "Antelope +2 " with the ride, the export's "Antelope" beside it: one stays, the ride on it
+    const base = { sport: 'ride' as const, description: null, tss: 20, if: null, structure: null };
+    applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [{ ...base, id: 'acct-3', date: '2027-01-05', title: 'Antelope +2 ', duration: 600 }] });
+    const id = ride();
+    db.q.run("INSERT INTO planned_workouts(date, sport, title, planned_duration, source, external_id) VALUES('2027-01-05', 'ride', 'Antelope', 600, 'trainerroad', 'cal-9')");
+    expect(applyExternalPlan('trainerroad', { from: '2027-01-04', to: '2027-01-10', races: [], workouts: [{ ...base, id: 'cal-9', date: '2027-01-05', title: 'Antelope', duration: 600 }] })).toEqual({ added: 0, changed: 1, removed: 1 });
+    expect(db.q.all("SELECT title, external_id, activity_id FROM planned_workouts WHERE source = 'trainerroad'")).toEqual([{ title: 'Antelope', external_id: 'cal-9', activity_id: id }]);
+  });
 });
 

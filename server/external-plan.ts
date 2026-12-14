@@ -49,10 +49,11 @@ export interface PlanChanges {
 
 /**
  * A workout's name as both ways in agree on it: the account calls an open ride "Solo ride" where the
- * calendar export says "Solo Ride", and names a workout's level ("Antelope +2") the export leaves off.
+ * calendar export says "Solo Ride", and names a workout's level ("Antelope +2 ", space and all) the
+ * export leaves off.
  */
 export const sameWorkoutName = (a: string, b: string) => {
-  const plain = (s: string) => s.replace(/\s+[+-]\d+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/ [+-]\d+$/, '').toLowerCase();
   return plain(a) === plain(b);
 };
 
