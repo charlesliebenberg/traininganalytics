@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consistencyBand, consistencyScore } from './consistency';
+import { consistencyBand, consistencyScore, hoursToHold, projectedScores } from './consistency';
 
 describe('consistency, as TrainerRoad scores it', () => {
   it('is 100 for the same hours every week, 0 for all or nothing', () => {
@@ -31,5 +31,37 @@ describe('consistency, as TrainerRoad scores it', () => {
     expect(consistencyBand(64.9).id).toBe('moderate');
     expect(consistencyBand(65).id).toBe('steady');
     expect(consistencyBand(100).id).toBe('steady');
+  });
+});
+
+describe('consistency, looking ahead', () => {
+  const steady = Array(12).fill(5);
+
+  it('scores each week ahead over the twelve to its end: a break counts while it’s in them', () => {
+    const [a, b, c, d] = projectedScores(steady, [5, 5, 0, 0]);
+    expect(a).toBe(100);
+    expect(b).toBe(100);
+    // one week off in twelve, then two: √(1/11) and √(2/10) of the average
+    expect(c).toBeCloseTo(100 - 100 * Math.sqrt(1 / 11), 6);
+    expect(d).toBeCloseTo(100 - 100 * Math.sqrt(2 / 10), 6);
+    expect(d).toBeLessThan(65);
+    // the weeks behind it slide out as the weeks ahead come in
+    expect(projectedScores([0, ...Array(11).fill(5)], [5])).toEqual([100]);
+    // fewer weeks behind than the window: what there is
+    expect(projectedScores([4, 4], [4])).toEqual([100]);
+  });
+
+  it('finds the fewest hours in the light weeks that keep the score where it is', () => {
+    // an hour in each of the two weeks keeps 65; half an hour doesn't
+    expect(hoursToHold(steady, [5, 5, 0, 0], [2, 3], 65)).toBe(1);
+    expect(projectedScores(steady, [5, 5, 1, 1])[3]).toBeGreaterThanOrEqual(65);
+    expect(projectedScores(steady, [5, 5, 0.5, 0.5])[3]).toBeLessThan(65);
+    // already holds with the weeks off
+    expect(hoursToHold(steady, [5, 5, 0, 0], [2, 3], 50)).toBe(0);
+    // what's done of the week under way is the least that week can be: 3 h there, so less in the next
+    expect(hoursToHold(steady, [0, 0, 5, 5], [0, 1], 70)).toBe(1.5);
+    expect(hoursToHold(steady, [0, 0, 5, 5], [0, 1], 70, { floors: [3] })).toBe(0.5);
+    // weeks too uneven already: no amount holds it
+    expect(hoursToHold([10, 0, 10, 0, 10, 0, 10, 0, 10, 0, 10], [10, 0], [1], 65)).toBeNull();
   });
 });

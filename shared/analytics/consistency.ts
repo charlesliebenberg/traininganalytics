@@ -31,3 +31,28 @@ export function consistencyScore(hours: number[]): number | null {
 }
 
 export const consistencyBand = (score: number) => CONSISTENCY_BANDS.find((b) => score < b.max) ?? CONSISTENCY_BANDS[CONSISTENCY_BANDS.length - 1];
+
+/**
+ * The score as each week ahead is done: over the `window` weeks to its end, from the complete weeks
+ * behind you (oldest first) and then the weeks ahead. With two weeks off in twelve, even weeks
+ * otherwise the same come to 55: a break counts for as long as it's in the window.
+ */
+export function projectedScores(done: number[], ahead: number[], window = 12): (number | null)[] {
+  return ahead.map((_, k) => consistencyScore([...done, ...ahead.slice(0, k + 1)].slice(-window)));
+}
+
+/**
+ * The fewest hours, the same in each of the weeks ahead at `light` (their indices), that keep the
+ * score at `target` or more as each week ahead is done; a week never goes under its floor (what's
+ * done of the week under way). 0 if those weeks off would; null if no amount up to `max` does.
+ */
+export function hoursToHold(done: number[], ahead: number[], light: number[], target: number, { window = 12, floors = [] as number[], step = 0.5, max = 40 } = {}): number | null {
+  const holds = (h: number) =>
+    projectedScores(
+      done,
+      ahead.map((x, i) => (light.includes(i) ? Math.max(h, floors[i] ?? 0) : x)),
+      window,
+    ).every((s) => s != null && s >= target);
+  for (let k = 0; k * step <= max; k++) if (holds(k * step)) return k * step;
+  return null;
+}
