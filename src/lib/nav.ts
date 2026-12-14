@@ -42,6 +42,7 @@ export interface Destination {
 export const DESTINATIONS: Destination[] = [
   { to: '/', label: 'Today', hint: 'Today', keywords: 'home dashboard today call readiness sleep hrv', icon: Sunrise },
   { to: '/season', label: 'Season', hint: 'Weeks, TrainerRoad’s plan, race day', keywords: 'timeline calendar journal weeks review plan forecast race taper fitness form pmc ctl atl tsb trainerroad', icon: CalendarRange },
+  { to: '/season/form', label: 'Fitness, fatigue & form (PMC)', hint: 'Season', keywords: 'pmc performance management chart ctl atl tsb fitness fatigue form ramp projection consistency score', icon: CalendarRange },
   { to: '/season/year', label: 'The year', hint: 'Season', keywords: 'volume trends heatmap year over year polarization load calendar', icon: CalendarRange },
   { to: '/season/workouts', label: 'Workout builder', hint: 'Season', keywords: 'workouts library intervals structured zwo erg export builder', icon: CalendarRange },
   { to: '/performance', label: 'Performance', hint: 'Power, thresholds, records', keywords: 'power ftp w/kg', icon: Gauge },
