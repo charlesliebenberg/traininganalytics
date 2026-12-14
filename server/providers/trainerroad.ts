@@ -60,8 +60,8 @@ export function sportOf(name: string, otherwise: Sport = 'ride'): Sport {
   if (/\b(run|running|jog)\b/i.test(name)) return 'run';
   if (/\b(swim|swimming|endless pool)\b/i.test(name)) return 'swim';
   if (/\b(ride|cycling|bike|spin)\b/i.test(name)) return 'ride';
-  // time in the gym put on the plan: not riding, though TrainerRoad gives it a TSS
-  if (/\b(gym|strength|weights?|weight ?training|weightlifting|lifting)\b/i.test(name)) return 'strength';
+  // strength work put on the plan: not riding, though TrainerRoad gives it a TSS ("Gym" is a ride: the gym's bike)
+  if (/\b(strength|weights?|weight ?training|weightlifting|lifting)\b/i.test(name)) return 'strength';
   return otherwise;
 }
 
