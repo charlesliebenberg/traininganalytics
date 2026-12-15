@@ -5,7 +5,7 @@
  * time — a ride that sets a new best gets the threshold it earned, from that day on.
  */
 import { addDays, format, parseISO, subDays } from 'date-fns';
-import { cpForReps, estimateHrThresholds, estimateThreshold, HR_DECLINE_PER_YEAR, limitDeclines, MIN_ACTIVITIES, WINDOW_DAYS, type FtpEstimate, type HrThresholds, type ThresholdEstimate, type ThresholdSport } from '../shared/analytics/thresholds';
+import { cpForReps, estimateHrThresholds, estimateThreshold, HR_DECLINE_PER_YEAR, limitDeclines, MIN_ACTIVITIES, repsWPrime, WINDOW_DAYS, type FtpEstimate, type HrThresholds, type ThresholdEstimate, type ThresholdSport } from '../shared/analytics/thresholds';
 import { fitPowerDuration, type PdModel } from '../shared/analytics/models';
 import { CURVE_DURATIONS, resample1Hz } from '../shared/analytics/series';
 import { aggregateCurve, curvesInRange, today, type AggregatedCurve } from './aggregate';
@@ -32,15 +32,17 @@ export function estimateOn(sport: ThresholdSport, date: string): ThresholdEstima
 function fitDay(sport: ThresholdSport, curve: AggregatedCurve, meta: { date: string; windowFrom: string; windowTo: string; activities: number }, sets: RepSet[]): ThresholdEstimate | null {
   const fit = estimateThreshold(sport, curve, meta);
   if (!fit) return null;
-  // the lowest CP that could ride every interval set in the window, with this W′
+  // the lowest CP that could ride every interval set in the window, with the W′ the window's
+  // efforts show at that CP
+  const wPrime = repsWPrime(curve, fit);
   let need: { cp: number; set: RepSet } | null = null;
   for (const x of sets) {
-    const cp = cpForReps(x.watts, fit.cp, fit.wPrime);
+    const cp = cpForReps(x.watts, fit.cp, wPrime);
     if (cp > (need?.cp ?? fit.cp) + 0.5) need = { cp, set: x };
   }
   if (!need) return fit;
   const effort = { t: need.set.rep, value: need.set.out, activityId: need.set.id, date: need.set.date };
-  return estimateThreshold(sport, curve, meta, { repsCp: { cp: need.cp, effort, set: { reps: need.set.reps, rest: need.set.rest } } }) ?? fit;
+  return estimateThreshold(sport, curve, meta, { repsCp: { cp: need.cp, wPrime: wPrime(need.cp), effort, set: { reps: need.set.reps, rest: need.set.rest } } }) ?? fit;
 }
 
 /** Each day's best-effort curve, kept from the last series computed: [from date, curve] where it changed. */
@@ -453,8 +455,10 @@ export async function refreshEstimates(opts: { force?: boolean } = {}): Promise<
  *      output is within 5 %
  *  4 — session analysis (what each session was, its sets and how they went); temperature
  *      ignored from a sensor stuck on one value
+ *  5 — W′ balance: the bi-exponential model (fast and slow stores, Chorley et al. 2023);
+ *      interval sets checked with it, each recovery after the first slower
  */
-const METRICS_VERSION = 4;
+const METRICS_VERSION = 5;
 
 /** Rebuild every activity if the metrics changed since they were stored; then refresh estimates. */
 export async function upgradeMetrics(): Promise<boolean> {

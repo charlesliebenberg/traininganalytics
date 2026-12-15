@@ -24,10 +24,14 @@
  *      CP runs low — the fit's long point was paced, not all-out — so CP is raised to match
  *      and W′ refitted to the shorter efforts. And the model overstates what can be held
  *      beyond ~30 min, so an effort of 20–60 min above it raises CP to cover it.
+ *   7. Bike: the model must be able to ride every interval set in the window. W′ only partly
+ *      refills between reps (the bi-exponential model in power.ts, slower after each repeat),
+ *      so a hard rep ridden again and again shows a CP that one best effort, leaning on W′,
+ *      doesn't: CP is raised to the lowest value at which the set could be ridden.
  */
 import { CURVE_DURATIONS, linreg } from './series';
 import { nelderMead } from './models';
-import { wPrimeMin } from './power';
+import { powerSegments, wPrimeMinRepeated } from './power';
 
 export type ThresholdSport = 'ride' | 'run' | 'swim';
 
@@ -68,8 +72,8 @@ export interface ThresholdEstimate {
    * Bike: CP and W′ as fitted, when an effort raised CP — `ftp`: the FTP it shows needs CP
    * above it (FTP = 96 % of CP; W′ refitted to the shorter efforts); `cover`: the model
    * allowed less than was held for 20–60 min (W′ kept); `reps`: an interval set the model
-   * couldn't ride — W′ would run out before its last rep (W′ kept; `effort` is its shortest
-   * rep at the set's power)
+   * couldn't ride — W′ would run out before its last rep (W′ at the new CP from repsWPrime;
+   * `effort` is its shortest rep at the set's power)
    */
   cpRaised?: { fit: number; wPrimeFit: number; effort: FtpEffort; by: 'ftp' | 'cover' | 'reps'; set?: { reps: number; rest: number | null } };
   r2: number;
@@ -143,19 +147,48 @@ export const SUSTAINED_EFFORTS: [number, number] = [1200, 3600];
 const MIN_WPRIME = 3000;
 
 /**
- * The lowest CP that could ride an interval set from a full W′: W′ balance (with this W′)
- * never below zero through its reps and recoveries. A single best effort can be explained by
- * a big W′; doing it again after a few minutes' rest can't — 2 × 10 min at 347 and 357 W with
- * 5 minutes between needs CP 324 W when W′ is 23.5 kJ, not 318.
+ * The W′ a critical power of `cp` needs to cover every 3–30 minute effort the curve holds (bike),
+ * J: CP + W′/t at or above each of them.
  */
-export function cpForReps(watts: ArrayLike<number | null>, cp: number, wPrime: number): number {
-  if (wPrimeMin(watts, cp, wPrime) >= 0) return cp;
+export function wPrimeToCover(curve: Curve, cp: number): number {
+  const durations = curve.durations ?? CURVE_DURATIONS;
+  let w = 0;
+  durations.forEach((t, i) => {
+    const v = curve.values[i];
+    if (v && t >= ESTIMATE_CONFIG.ride.tMin && t <= 1800 && !curve.filled?.[i]) w = Math.max(w, (v - cp) * t);
+  });
+  return Math.max(MIN_WPRIME, w);
+}
+
+/**
+ * The W′ to check the window's interval sets with, at each CP tried (bike), J. The W′ in force,
+ * unless the long-effort rule raised CP and refitted W′ above the fitted one to cover every
+ * 3–30 minute effort: at a higher CP those efforts need less, so W′ is what they need there —
+ * never below the fitted W′ (a set of short, hard reps would otherwise trade W′ for CP without
+ * limit) and never above the W′ in force.
+ */
+export function repsWPrime(curve: Curve, fit: Pick<ThresholdEstimate, 'wPrime' | 'cpRaised'>): (cp: number) => number {
+  const fitted = fit.cpRaised?.wPrimeFit ?? fit.wPrime;
+  return (cp) => Math.min(fit.wPrime, Math.max(fitted, wPrimeToCover(curve, cp)));
+}
+
+/**
+ * The lowest CP that could ride an interval set from a full W′: W′ balance never below zero
+ * through its reps and recoveries (the bi-exponential model, each recovery after the first
+ * slower — wPrimeMinRepeated). A single best effort can be explained by a big W′; doing it again
+ * after a rest that only partly refills W′ can't. `wPrime` is the W′ to ride it with, or the W′
+ * at each CP tried.
+ */
+export function cpForReps(watts: ArrayLike<number | null>, cp: number, wPrime: number | ((cp: number) => number)): number {
+  const set = powerSegments(watts);
+  const rides = (c: number) => wPrimeMinRepeated(set, c, typeof wPrime === 'number' ? wPrime : wPrime(c)) >= 0;
+  if (rides(cp)) return cp;
   let lo = cp;
   let hi = cp * 1.5;
-  if (wPrimeMin(watts, hi, wPrime) < 0) return hi;
+  if (!rides(hi)) return hi;
   for (let k = 0; k < 40; k++) {
     const mid = (lo + hi) / 2;
-    if (wPrimeMin(watts, mid, wPrime) >= 0) hi = mid;
+    if (rides(mid)) hi = mid;
     else lo = mid;
   }
   return hi;
@@ -254,8 +287,11 @@ export function estimateThreshold(
   sport: ThresholdSport,
   curve: Curve,
   meta: { date: string; windowFrom: string; windowTo: string; activities: number },
-  /** bike: the CP the window's interval sets need (from cpForReps with this estimate's W′) */
-  opts: { repsCp?: { cp: number; effort: FtpEffort; set: { reps: number; rest: number | null } } } = {},
+  /**
+   * bike: the CP the window's interval sets need (from cpForReps), and the W′ they were checked
+   * with at that CP (repsWPrime)
+   */
+  opts: { repsCp?: { cp: number; wPrime?: number; effort: FtpEffort; set: { reps: number; rest: number | null } } } = {},
 ): ThresholdEstimate | null {
   const cfg = ESTIMATE_CONFIG[sport];
   const durations = curve.durations ?? CURVE_DURATIONS;
@@ -314,27 +350,27 @@ export function estimateThreshold(
     const lg = long as { ftp: number; i: number } | null;
     if (lg && lg.ftp / cfg.factor > cp + 0.5) {
       cp = lg.ftp / cfg.factor;
-      let w = 0;
-      durations.forEach((t, i) => {
-        const v = curve.values[i];
-        if (v && t >= cfg.tMin && t <= 1800 && !curve.filled?.[i]) w = Math.max(w, (v - cp) * t);
-      });
-      wPrime = Math.max(MIN_WPRIME, w);
+      wPrime = wPrimeToCover(curve, cp);
       cpRaised = { fit: fitCp, wPrimeFit: fitWPrime, effort: effortAt(lg.i), by: 'ftp' };
     }
     // the model overstates what can be held beyond ~30 minutes, so a 20–60 minute effort above
     // it is proof CP is too low: raise CP to cover it, keeping W′ (40 minutes at 311 W with
     // W′ 22 kJ needs CP ≥ 302 W)
-    durations.forEach((t, i) => {
-      const v = real(i);
-      if (!v || t < SUSTAINED_EFFORTS[0] || t > SUSTAINED_EFFORTS[1] || v - wPrime / t <= cp + 1e-9) return;
-      cp = v - wPrime / t;
-      cpRaised = { fit: fitCp, wPrimeFit: fitWPrime, effort: effortAt(i), by: cpRaised?.by ?? 'cover' };
-    });
-    // and the model must be able to ride every interval set in the window (W′ kept)
+    const cover = () =>
+      durations.forEach((t, i) => {
+        const v = real(i);
+        if (!v || t < SUSTAINED_EFFORTS[0] || t > SUSTAINED_EFFORTS[1] || v - wPrime / t <= cp + 1e-9) return;
+        cp = v - wPrime / t;
+        cpRaised = { fit: fitCp, wPrimeFit: fitWPrime, effort: effortAt(i), by: cpRaised?.by === 'ftp' ? 'ftp' : 'cover' };
+      });
+    cover();
+    // and the model must be able to ride every interval set in the window, with the W′ the sets
+    // were checked with at that CP (repsWPrime)
     if (opts.repsCp && opts.repsCp.cp > cp + 1e-9) {
       cp = opts.repsCp.cp;
+      if (opts.repsCp.wPrime != null) wPrime = opts.repsCp.wPrime;
       cpRaised = { fit: fitCp, wPrimeFit: fitWPrime, effort: opts.repsCp.effort, by: 'reps', set: opts.repsCp.set };
+      cover();
     }
     // a rounding hair isn't worth a mention
     if (cpRaised && cp - cpRaised.fit < 0.5) cpRaised = undefined;
