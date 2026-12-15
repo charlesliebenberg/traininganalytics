@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURVE_DURATIONS, bestWindow, meanMax, resample1Hz } from './series';
-import { detectIntervals, fatigueCurves, normalizedPower, npCurve, wPrimeBalance, matchesBurned } from './power';
+import { detectIntervals, fatigueCurves, normalizedPower, npCurve, powerSegments, wPrimeBalance, wPrimeMinRepeated, matchesBurned } from './power';
 import { fitCp2, fitPowerDuration, ompd } from './models';
 import { computePmc, dailyTssForCtl, dayForm, formZone } from './pmc';
 import { bestEfforts, cleanRunSpeed, distanceFromSpeed, gradeCostFactor } from './running';
@@ -10,7 +10,7 @@ import { toZwo, workoutMetrics } from './workout';
 import { decodePolyline, encodePolyline } from '../polyline';
 import { computeMetrics, movingMask, normalizeStreams } from './metrics';
 import { BUILTIN_WORKOUTS } from '../library';
-import { cpForReps, estimateHrThresholds, estimateThreshold, ftpBasisText, hourPower, limitDeclines } from './thresholds';
+import { cpForReps, estimateHrThresholds, estimateThreshold, ftpBasisText, hourPower, limitDeclines, repsWPrime } from './thresholds';
 import { byEffortDate, classifySession, detectPeaks, effortDate, summarizeBuild } from './comeback';
 import { daysToTarget, fitCapacity, loadForTarget, ltlSeries, projectCapacity, quantileLine, type CapacityDay } from './capacity';
 import { compareHrProfiles, hrPowerWindows, hrProfile } from './hrprofile';
@@ -63,8 +63,41 @@ describe('power', () => {
     const p = [...new Array(120).fill(400), ...new Array(600).fill(100)];
     const wb = wPrimeBalance(p, 250, 20000);
     expect(Math.min(...wb)).toBeCloseTo(20000 - 150 * 120, 0);
-    expect(wb[wb.length - 1]).toBeGreaterThan(18000);
+    // 10 minutes at 40 % of CP: the fast store (36 % of W′) is full again within a minute, the
+    // slow one only about three quarters of the way
+    expect(wb[wb.length - 1]).toBeGreaterThan(16500);
+    expect(wb[wb.length - 1]).toBeLessThan(17300);
     expect(matchesBurned(wb, 20000)).toBe(1);
+  });
+  it('W′ refills as Chorley et al. (2023) measured after exhaustion', () => {
+    // the study's mean CP, 293 W; W′ emptied in 30 s, then 30 or 240 s at 50 W, 60 % or 85 % of CP
+    const cp = 293;
+    const w = 12000;
+    const refilled = (p: number, t: number) => {
+      const wb = wPrimeBalance([...Array(30).fill(cp + w / 30), ...Array(t).fill(p)], cp, w);
+      return (100 * wb[wb.length - 1]) / w;
+    };
+    // their Table 1, first recovery: % of W′ back
+    const measured: [number, number, number][] = [
+      [50, 30, 36.8],
+      [50, 240, 63.1],
+      [0.6 * cp, 30, 26.6],
+      [0.6 * cp, 240, 56.8],
+      [0.85 * cp, 30, 21.7],
+      [0.85 * cp, 240, 41.0],
+    ];
+    for (const [p, t, pct] of measured) expect(Math.abs(refilled(p, t) - pct)).toBeLessThan(1.5);
+  });
+  it('W′ refills more slowly after each repeated bout', () => {
+    const rep = Array(240).fill(400);
+    const rest = Array(240).fill(150);
+    const two = [...rep, ...rest, ...rep];
+    const three = [...two, ...rest, ...rep];
+    const min = (w: number[]) => wPrimeMinRepeated(powerSegments(w), 330, 25000);
+    // the first recovery as after a single bout
+    expect(min(two)).toBeCloseTo(Math.min(...wPrimeBalance(two, 330, 25000)), 6);
+    // the second slower (Chorley et al. 2022)
+    expect(min(three)).toBeLessThan(Math.min(...wPrimeBalance(three, 330, 25000)) - 500);
   });
   it('fatigue curves only include power after the kJ threshold', () => {
     const p = [...new Array(3000).fill(200), ...new Array(600).fill(300)]; // 600 kJ then 180 kJ
@@ -572,6 +605,36 @@ describe('threshold floors and heart-rate thresholds', () => {
     expect(cpForReps([...Array(600).fill(300), ...Array(300).fill(150), ...Array(600).fill(305)], 318, 23500)).toBe(318);
   });
 
+  it('counts a hard rep repeated after long, easy recoveries', () => {
+    // 4 × 11 min at 355 W with 9 minutes at 135 W between, against CP 323 W and W′ 21.1 kJ. One
+    // rep is just possible. A model that refills W′ to ~99 % in 9 minutes saw the set as no harder;
+    // the slow store refills only ~70 % in that time, and less after each repeat
+    const rep = Array(660).fill(355);
+    const rest = Array(540).fill(135);
+    const set = [...rep, ...rest, ...rep, ...rest, ...rep, ...rest, ...rep];
+    expect(cpForReps(rep, 323, 21100)).toBeLessThan(323.1);
+    const cp = cpForReps(set, 323, 21100);
+    expect(cp).toBeGreaterThan(330);
+    expect(cp).toBeLessThan(334);
+    // the same set at 330 W asks nothing more of CP 323
+    expect(cpForReps(set.map((p) => (p === 355 ? 330 : p)), 323, 21100)).toBe(323);
+  });
+
+  it('checks sets with the W′ the efforts show at each CP when the long-effort rule inflated it', () => {
+    // 3–20 min efforts that a CP of 323 W covers with 21.1 kJ; the fit itself had 17 kJ
+    const values = CURVE_DURATIONS.map((t) => (t <= 1200 ? 323 + 21100 / t : t <= 3600 ? 300 : null));
+    const effort = { t: 2400, value: 310, activityId: 1, date: null };
+    const w = repsWPrime({ values }, { wPrime: 21100, cpRaised: { fit: 310, wPrimeFit: 17000, effort, by: 'ftp' } });
+    expect(w(323)).toBeCloseTo(21100, 6);
+    // at 330 W the 3-minute best needs 7 W × 180 s less
+    expect(w(330)).toBeCloseTo(21100 - 7 * 180, 6);
+    // never below the fitted W′, never above the W′ in force
+    expect(w(350)).toBe(17000);
+    expect(w(300)).toBe(21100);
+    // otherwise sets are checked with the W′ in force
+    expect(repsWPrime({ values }, { wPrime: 21100 })(350)).toBe(21100);
+  });
+
   it('takes the CP an interval set needs, keeping W′, and FTP follows it', () => {
     const values = CURVE_DURATIONS.map((t) => (t <= 1200 ? 299 + 22000 / t : t <= 3600 ? 280 : null));
     const meta = { date: '2026-10-15', windowFrom: '', windowTo: '', activities: 30 };
@@ -583,6 +646,11 @@ describe('threshold floors and heart-rate thresholds', () => {
     expect(e.threshold).toBeCloseTo(324 * 0.96, 6);
     expect(ftpBasisText(e)).toBe('96% of CP · 2 × 10 min');
     expect(ftpBasisText(e, { full: true })).toBe('96% of critical power, which your 2 × 10 min at 352 W raised to 324 W');
+    // or with the W′ the set was checked with at that CP
+    const e2 = estimateThreshold('ride', { values }, meta, { repsCp: { cp: 324, wPrime: 18000, effort: { t: 600, value: 352, activityId: 1314, date: '2026-10-15' }, set: { reps: 2, rest: 281 } } })!;
+    expect(e2.cp).toBe(324);
+    expect(e2.wPrime).toBe(18000);
+    expect(e2.cpRaised?.wPrimeFit).toBeCloseTo(base.wPrime, 6);
   });
 
   it('says which rule set FTP', () => {

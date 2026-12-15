@@ -489,7 +489,7 @@ function SportThresholds({ sport, tabs }: { sport: ThresholdSport; tabs: ReactNo
                     <div className="mt-2 text-[13px] text-ink-2">
                       Critical power <b className="text-ink">{f.value(e.cp)}</b>: the fit gives {f.value(e.cpRaised.fit)}, but at that the model couldn&apos;t ride your {repsText(e.cpRaised.set.reps, e.cpRaised.effort.t)} at {f.value(e.cpRaised.effort.value)}
                       {e.cpRaised.set.rest != null ? ` with ${fmtDuration(Math.round(e.cpRaised.set.rest))} recoveries` : ''}
-                      {e.cpRaised.effort.date ? ` on ${fmtDate(e.cpRaised.effort.date, 'd MMM yyyy')}` : ''} — W′ ({wpText(sport, e.wPrime)}) would run out before the last rep. One best effort can lean on W′; repeating it after a short rest can&apos;t, so CP is raised to the lowest value that makes the set possible.
+                      {e.cpRaised.effort.date ? ` on ${fmtDate(e.cpRaised.effort.date, 'd MMM yyyy')}` : ''} — W′ would run out before the last rep. Between reps W′ only partly refills (a fast part within a minute or two, the rest over many minutes, and more slowly after each repeat), so one best effort can lean on W′ but repeating it can&apos;t. CP is raised to the lowest value that makes the set possible, with W′ {wpText(sport, e.wPrime)}.
                     </div>
                   )}
                   {sport === 'ride' && e.cpRaised && e.cpRaised.by !== 'reps' && (

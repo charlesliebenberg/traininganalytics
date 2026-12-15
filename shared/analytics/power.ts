@@ -94,30 +94,107 @@ export function fatigueCurves(
 }
 
 /**
- * W' balance (Skiba, differential form by Froncioni & Clarke).
- * Returns joules remaining at each second.
+ * W′ balance: the dynamic bi-exponential model of Chorley, Marwood & Lamb (2023, Eur J Sport Sci
+ * 23:2368–78). W′ is two stores: a fast one — 36 % of it, the study's mean, refilling in seconds
+ * like phosphocreatine — and a slow one that takes many minutes. Above CP both are drawn on in
+ * proportion to what each still holds; below it each refills at its own rate, slower the closer
+ * recovery is to CP (%D: how far below CP, as a % of CP):
+ *
+ *   τ fast = 45·e^(−0.014·%D) + 9999·e^(−0.811·%D),  τ slow = 9999·e^(−0.098·%D) + 429  (s)
+ *
+ * After a hard effort, 9 minutes at 135 W against a CP of 340 W bring back about 80 % of what it
+ * took. The differential model this replaces (Skiba et al. 2015), refilling with a time constant of
+ * W′ / (CP − P), gave ~99 %: one-exponential models overstate recovery beyond about 5 minutes
+ * (Caen et al. 2021; Chorley et al. 2022), so a hard rep repeated after a long rest looked free.
  */
+export const W_PRIME_FAST = 0.36;
+const tauFast = (pctD: number) => 45 * Math.exp(-0.014 * pctD) + 9999 * Math.exp(-0.811 * pctD);
+const tauSlow = (pctD: number) => 9999 * Math.exp(-0.098 * pctD) + 429;
+
+/** The two stores' refill time constants (s) when riding `p` W below a critical power of `cp`. */
+export function wPrimeTaus(cp: number, p: number): { fast: number; slow: number } {
+  const pctD = (100 * (cp - p)) / cp;
+  return { fast: tauFast(pctD), slow: tauSlow(pctD) };
+}
+
+/** The model's state: what each store holds, J. */
+interface WPrimeStores {
+  fast: number;
+  slow: number;
+}
+
+/** `seconds` at `p` W: drawn on above CP, refilling below it (the slow store's refill stretched by `slowing`). */
+function wPrimeStep(st: WPrimeStores, p: number, seconds: number, cp: number, wPrime: number, slowing = 1) {
+  if (p > cp) {
+    const bal = st.fast + st.slow;
+    const used = (p - cp) * seconds;
+    // in proportion to what each store holds (so their ratio holds); past empty, by their sizes
+    const share = bal > 0 && st.fast >= 0 && st.slow >= 0 ? st.fast / bal : W_PRIME_FAST;
+    st.fast -= used * share;
+    st.slow -= used * (1 - share);
+  } else if (p < cp) {
+    const { fast, slow } = wPrimeTaus(cp, p);
+    const capFast = W_PRIME_FAST * wPrime;
+    const capSlow = wPrime - capFast;
+    st.fast = capFast - (capFast - st.fast) * Math.exp(-seconds / fast);
+    st.slow = capSlow - (capSlow - st.slow) * Math.exp(-seconds / (slow * slowing));
+  }
+}
+
+/** W′ balance, J, at each second (1 Hz power). */
 export function wPrimeBalance(watts: Series, cp: number, wPrime: number): number[] {
   const out = new Array<number>(watts.length);
-  let bal = wPrime;
+  const st: WPrimeStores = { fast: W_PRIME_FAST * wPrime, slow: (1 - W_PRIME_FAST) * wPrime };
   for (let i = 0; i < watts.length; i++) {
-    const p = watts[i] ?? 0;
-    if (p > cp) bal -= p - cp;
-    else bal += ((wPrime - bal) * (cp - p)) / wPrime;
-    out[i] = bal;
+    wPrimeStep(st, watts[i] ?? 0, 1, cp, wPrime);
+    out[i] = st.fast + st.slow;
   }
   return out;
 }
 
-/** The lowest W' balance reached, J (same model as wPrimeBalance). */
-export function wPrimeMin(watts: ArrayLike<number | null>, cp: number, wPrime: number): number {
-  let bal = wPrime;
-  let min = wPrime;
+/**
+ * After repeated hard bouts W′ refills more slowly: the slow store's time constant grows after a
+ * second bout (377 → 549 s, Chorley, Bott, Marwood & Lamb 2022, Eur J Appl Physiol 122:677–89;
+ * Chorley 2023's equation 7 puts the second recovery at the same). Applied from the second recovery
+ * of an interval set on and held there: what happens over further repeats hasn't been measured.
+ */
+export const W_PRIME_REPEAT_SLOWING = 549 / 377;
+
+/** Steady stretches of riding: `seconds` at `p` W. */
+export interface PowerSegment {
+  p: number;
+  seconds: number;
+}
+
+/** A 1 Hz power series as steady stretches (consecutive equal values merged). */
+export function powerSegments(watts: ArrayLike<number | null>): PowerSegment[] {
+  const out: PowerSegment[] = [];
   for (let i = 0; i < watts.length; i++) {
     const p = watts[i] ?? 0;
-    if (p > cp) bal -= p - cp;
-    else bal += ((wPrime - bal) * (cp - p)) / wPrime;
-    if (bal < min) min = bal;
+    const last = out[out.length - 1];
+    if (last && last.p === p) last.seconds++;
+    else out.push({ p, seconds: 1 });
+  }
+  return out;
+}
+
+/**
+ * The lowest W′ balance through an interval set, J: the same model, from a full W′, each
+ * recovery after the first slower (W_PRIME_REPEAT_SLOWING). Exact over steady stretches: above CP
+ * the balance only falls, so it's lowest where a rep ends.
+ */
+export function wPrimeMinRepeated(set: readonly PowerSegment[], cp: number, wPrime: number): number {
+  const st: WPrimeStores = { fast: W_PRIME_FAST * wPrime, slow: (1 - W_PRIME_FAST) * wPrime };
+  let min = wPrime;
+  let bouts = 0;
+  let above = false;
+  for (const { p, seconds } of set) {
+    if (p > cp) {
+      if (!above) bouts++;
+      above = true;
+    } else above = false;
+    wPrimeStep(st, p, seconds, cp, wPrime, !above && bouts >= 2 ? W_PRIME_REPEAT_SLOWING : 1);
+    min = Math.min(min, st.fast + st.slow);
   }
   return min;
 }
