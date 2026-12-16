@@ -282,8 +282,15 @@ const COVER_DAYS = 182;
 export function estimateAt(sport: string, date: string, allowBackfill: boolean): EstimateRow | null {
   const list = estimatesFor(sport);
   if (!list.length) return null;
+  // the last one on or before the date (the list is sorted by date)
   let i = -1;
-  while (i + 1 < list.length && list[i + 1].date <= date) i++;
+  for (let lo = 0, hi = list.length - 1; lo <= hi; ) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].date <= date) {
+      i = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
   const prev = i >= 0 ? list[i] : null;
   const next = list[i + 1] ?? null;
   const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;

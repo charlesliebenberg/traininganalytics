@@ -26,12 +26,17 @@ export interface PlanInfo {
 
 export interface FitnessDay {
   date: string;
-  /** the model's FTP that morning */
+  /**
+   * FTP that day as it stood then — the one its rides' zones and TSS used, never rewritten by a
+   * later ride; ahead, the fitness model's (see mid)
+   */
   ftp: number;
   /** W of FTP built by riding below, around and above threshold, and the fatigue carried */
   fitness: Bands;
   fatigue: number;
-  /** the day's best 20 minutes, as FTP */
+  /** the day's best 20 minutes, W */
+  best20: number | null;
+  /** the same as FTP, the classic way (95 %): what FTP can't sit below */
   best: number | null;
   load: number;
   /** the day's load below, around and above threshold (ahead: as planned) */
@@ -64,7 +69,17 @@ export interface FitnessReport {
   today: string;
   source: string;
   fit: { tauFitness: number; tauFatigue: number; slopes: number[]; fortnight: [number, number]; n: number };
-  now: { ftp: number; capacity: number; change: Record<'7' | '28' | '90', number>; fitness: Bands; fatigue: number; base: number };
+  now: {
+    ftp: number;
+    capacity: number;
+    /** how FTP moved over the last 7, 28 and 90 days, as it stood each day */
+    change: Record<'7' | '28' | '90', number>;
+    /** what the fitness model puts down to your riding over them, W of FTP */
+    fromRiding: Record<'7' | '28' | '90', number>;
+    fitness: Bands;
+    fatigue: number;
+    base: number;
+  };
   plan: PlanInfo;
   days: FitnessDay[];
   rides: FitnessRide[];

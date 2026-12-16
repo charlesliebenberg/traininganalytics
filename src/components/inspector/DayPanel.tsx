@@ -169,14 +169,13 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
   );
 }
 
-/** The day in FTP: what the morning's was and what the day's riding left the next — or, ahead, the forecast. */
+/** The day in FTP: as it stood that day, and whether the day's riding moved it — or, ahead, the forecast. */
 function DayFtp({ date, fitness }: { date: string; fitness: ReturnType<typeof useFitness>['data'] | null }) {
   const t = useTokens();
   if (!fitness) return null;
   const i = fitness.days.findIndex((x) => x.date === date);
   if (i < 0) return null;
   const x = fitness.days[i];
-  const next = fitness.days[i + 1];
   if (x.ahead && x.mid != null)
     return (
       <PanelSection title="FTP (forecast)">
@@ -187,20 +186,26 @@ function DayFtp({ date, fitness }: { date: string; fitness: ReturnType<typeof us
         </p>
       </PanelSection>
     );
-  const after = next ? (next.ahead ? null : next.ftp) : null;
+  // the day before, as it stood then: a ride that moved FTP moved it from its own day on
+  const prev = i > 0 && !fitness.days[i - 1].ahead ? fitness.days[i - 1] : null;
+  const moved = prev ? x.ftp - prev.ftp : 0;
   return (
     <PanelSection title="FTP">
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] text-ink-2">
         <span className="h-2 w-2 shrink-0 self-center rounded-full" style={{ background: t.power }} />
         <span className="figure text-[18px] text-ink">{Math.round(x.ftp)} W</span>
-        <span>that morning</span>
-        {after != null && (
+        <span>that day</span>
+        {prev && Math.abs(moved) >= 0.5 && (
           <span>
-            · the next, {Math.round(after)} W <span className={after - x.ftp >= 0.05 ? 'text-good-text' : after - x.ftp <= -0.05 ? 'text-serious' : 'text-muted'}>({wattsDelta(after - x.ftp, 1)})</span>
+            · {moved > 0 ? 'up' : 'down'} from {Math.round(prev.ftp)} W the day before <span className={moved > 0 ? 'text-good-text' : 'text-serious'}>({wattsDelta(moved)})</span>
           </span>
         )}
       </p>
-      {showsFtp(x) && <p className="mt-1 pl-4 text-[12px] text-muted">A hard 20 minutes that day: {x.best} W, as FTP.</p>}
+      {showsFtp(x) && (
+        <p className="mt-1 pl-4 text-[12px] text-muted">
+          A hard 20 minutes that day: {x.best20} W — {x.best} W as FTP.
+        </p>
+      )}
     </PanelSection>
   );
 }

@@ -56,7 +56,7 @@ export function Fitness() {
         <div className="border-b border-line p-6 lg:border-r lg:border-b-0">
           <div className="eyebrow flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full" style={{ background: t.power }} />
-            FTP from your riding
+            FTP
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="figure text-[52px] text-ink">{Math.round(n.ftp)}</span>
@@ -72,10 +72,13 @@ export function Fitness() {
             ).map(([k, label]) => (
               <div key={k}>
                 <div className="text-[11.5px] text-muted">{label}</div>
-                <div className={clsx('figure mt-1 text-[20px]', n.change[k] >= 0.5 ? 'text-good-text' : n.change[k] <= -0.5 ? 'text-serious' : 'text-ink')}>{wattsDelta(n.change[k], Math.abs(n.change[k]) < 10 ? 1 : 0)}</div>
+                <div className={clsx('figure mt-1 text-[20px]', n.change[k] >= 0.5 ? 'text-good-text' : n.change[k] <= -0.5 ? 'text-serious' : 'text-ink')}>{wattsDelta(n.change[k])}</div>
               </div>
             ))}
           </div>
+          <p className="mt-2 text-[12px] text-muted">
+            Your riding, by the fitness model: {wattsDelta(n.fromRiding['28'], Math.abs(n.fromRiding['28']) < 10 ? 1 : 0)} in 4 weeks, {wattsDelta(n.fromRiding['90'], Math.abs(n.fromRiding['90']) < 10 ? 1 : 0)} in 90 days.
+          </p>
           {end?.mid != null && end.lo != null && end.hi != null && end.lo80 != null && end.hi80 != null && (
             <div className="mt-4 border-t border-line pt-4">
               <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
@@ -101,8 +104,8 @@ export function Fitness() {
         title={mode === 'ftp' ? 'Your FTP, day by day' : 'What built it'}
         subtitle={
           mode === 'ftp'
-            ? 'From your riding: each ride adds fitness by how hard it was, which fades over weeks. Dots: your hard 20-minute efforts, as FTP. Below: the load behind it. Click a day to open it.'
-            : 'The FTP each kind of riding holds up, day by day, and the fatigue it costs; below, the load that built it. Click a day to open it.'
+            ? 'Your FTP as it stood each day — the one that day’s zones and TSS used, never rewritten by a later ride — then where the fitness model takes it on the plan: each ride adds fitness by how hard it was, which fades over weeks. Dots: your hard 20-minute efforts at 95 %, which FTP can’t sit below. Below: the load behind it. Click a day to open it.'
+            : 'The FTP each kind of riding holds up, day by day, and the fatigue it costs, as the fitness model reads your riding now (in today’s watts); below, the load that built it. Click a day to open it.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -197,7 +200,8 @@ function HistoryChart({ days, today, mode, height }: { days: FitnessDay[]; today
       top0.push(
         ...band('lo80', 'hi80', 'b80', t.dark ? 0.1 : 0.08),
         ...band('lo', 'hi', 'b50', t.dark ? 0.16 : 0.13),
-        { type: 'line', name: 'FTP', showSymbol: false, smooth: 0.15, z: 5, data: past.map((x) => [ts(x.date), x.ftp]), lineStyle: { color: t.power, width: 2.25 }, itemStyle: { color: t.power }, markLine: mark },
+        // as it stood each day: it changes on the day of the ride that moved it
+        { type: 'line', name: 'FTP', showSymbol: false, step: 'end', z: 5, data: past.map((x) => [ts(x.date), x.ftp]), lineStyle: { color: t.power, width: 2.25 }, itemStyle: { color: t.power }, markLine: mark },
         { type: 'scatter', name: 'Best 20 min', symbolSize: 4.5, z: 4, data: past.filter(showsFtp).map((x) => [ts(x.date), x.best]), itemStyle: { color: alpha(t.power, 0.4), borderColor: alpha(t.power, 0.75), borderWidth: 1 } },
         ...(ahead.length ? [{ type: 'line', name: 'Forecast', showSymbol: false, smooth: 0.15, z: 5, data: [...(last ? [[ts(last.date), last.ftp]] : []), ...ahead.map((x) => [ts(x.date), x.mid])], lineStyle: { color: t.power, width: 2.25, type: [6, 4] }, itemStyle: { color: t.power } }] : []),
       );
@@ -238,7 +242,7 @@ function HistoryChart({ days, today, mode, height }: { days: FitnessDay[]; today
           const load = d.load ? tipRow(t.lineStrong, d.ahead ? 'Planned' : 'Load', `${d.load} TSS (${d.bands.map((b, k) => `${b} ${['below', 'around', 'above'][k]}`).filter((s) => !s.startsWith('0 ')).join(', ')})`) : tipRow(t.lineStrong, d.ahead ? 'Planned' : 'Load', 'rest');
           if (mode === 'parts') return `${head}${d.fitness.map((w, k) => tipRow(bandColor(t, k), BAND_LABEL[k], wattsDelta(w, 1))).join('')}${tipRow(t.atl, 'Fatigue', wattsDelta(d.fatigue, 1))}${load}`;
           if (d.ahead) return `${head}${tipRow(t.power, 'Forecast', `${d.mid} W`)}${tipRow(alpha(t.power, 0.3), 'Likely', `${d.lo}–${d.hi} W`)}${load}`;
-          return `${head}${tipRow(t.power, 'FTP', `${Math.round(d.ftp)} W`)}${showsFtp(d) ? tipRow(alpha(t.power, 0.5), 'Best 20 min, as FTP', `${d.best} W`) : ''}${load}`;
+          return `${head}${tipRow(t.power, 'FTP', `${Math.round(d.ftp)} W`)}${showsFtp(d) ? tipRow(alpha(t.power, 0.5), 'Best 20 min', `${d.best20} W (${d.best} W as FTP)`) : ''}${load}`;
         },
       },
       xAxis: grids.map((_, i) => ({ type: 'time', gridIndex: i, min: days.length ? ts(days[0].date) : undefined, max: days.length ? ts(days[days.length - 1].date) : undefined, ...axisStyle(t, { grid: false }), axisLine: { show: i === 1, lineStyle: { color: t.lineStrong } }, axisLabel: { show: i === 1, color: t.muted, fontSize: 11, hideOverlap: true } })),

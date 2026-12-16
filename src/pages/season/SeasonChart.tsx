@@ -158,9 +158,10 @@ export function FitnessChart({ history, d, events, phases, height = 340, onPick 
 }
 
 /**
- * FTP: the fitness model's day by day as you rode, your best 20 minutes as dots against it, then
- * where TrainerRoad's plan takes it — the middle of the forecast drawn, half of forecasts like it
- * landing in the darker band and four in five in the lighter one — with TrainerRoad's own numbers.
+ * FTP: as it stood each day (never rewritten by a later ride), your best 20 minutes at 95 % as
+ * dots against it, then where the fitness model takes it on TrainerRoad's plan — the middle of
+ * the forecast drawn, half of forecasts like it landing in the darker band and four in five in the
+ * lighter one — with TrainerRoad's own numbers.
  */
 export function FtpChart({ days, d, events, height = 340, onPick }: { days: FitnessDay[]; d: ForecastData | null; events: RaceEvent[]; height?: number; onPick?: (date: string) => void }) {
   const t = useTokens();
@@ -186,7 +187,8 @@ export function FtpChart({ days, d, events, height = 340, onPick }: { days: Fitn
         type: 'line',
         name: 'FTP',
         showSymbol: false,
-        smooth: 0.2,
+        // as it stood each day: it changes on the day of the ride that moved it
+        step: 'end',
         z: 5,
         data: past.map((x) => [ts(x.date), x.ftp]),
         lineStyle: { color: t.power, width: 2.5, cap: 'round' },
@@ -248,7 +250,7 @@ export function FtpChart({ days, d, events, height = 340, onPick }: { days: Fitn
           const race = races.find((e) => e.date === date);
           const head = `<div style="font-weight:600;margin-bottom:4px">${fmtDate(date, 'EEE d MMM yyyy')}${race ? ` · ${race.priority} ${race.name}` : ''}</div>`;
           if (!p) return head;
-          if (!p.ahead) return `${head}${tipRow(t.power, 'FTP', `${Math.round(p.ftp)} W`)}${showsFtp(p) ? tipRow(alpha(t.power, 0.5), 'Best 20 min, as FTP', `${p.best} W`) : ''}${tipRow(t.lineStrong, 'Load', p.load ? `${p.load} TSS` : 'rest')}`;
+          if (!p.ahead) return `${head}${tipRow(t.power, 'FTP', `${Math.round(p.ftp)} W`)}${showsFtp(p) ? tipRow(alpha(t.power, 0.5), 'Best 20 min', `${p.best20} W (${p.best} W as FTP)`) : ''}${tipRow(t.lineStrong, 'Load', p.load ? `${p.load} TSS` : 'rest')}`;
           return `${head}${tipRow(t.power, 'Forecast', `${p.mid} W`)}${tipRow(alpha(t.power, 0.3), 'Likely', `${p.lo}–${p.hi} W`)}${tipRow(alpha(t.power, 0.15), '4 in 5', `${p.lo80}–${p.hi80} W`)}${usual && p.usual != null ? tipRow(alpha(t.power, 0.6), 'At your usual completion', `${p.usual} W`) : ''}${tipRow(t.lineStrong, 'Planned', p.load ? `${p.load} TSS` : 'rest')}`;
         },
       },
