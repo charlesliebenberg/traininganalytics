@@ -4,9 +4,10 @@
  * the plan ahead takes it. The plan ahead is TrainerRoad's whenever there is one: this app doesn't
  * plan your riding.
  */
-import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import { CURVE_DURATIONS } from '../shared/analytics/series';
 import { FITNESS_PRIOR } from '../shared/analytics/fitness-prior';
+import { hourPower } from '../shared/analytics/thresholds';
 import { capacitySeries, dailySeries, fitFitness, forecastRange, plannedBands, rideEffect, type Bands, type CapacityDay, type Day, type FitnessFit, type RideInput } from '../shared/analytics/fitness-model';
 import type { WorkoutStructure } from '../shared/types';
 import { q, thresholdsFor } from './db';
@@ -21,6 +22,7 @@ const I20 = CURVE_DURATIONS.indexOf(1200);
  * Watts of FTP per watt of 20-minute capacity. The model's level is its own; what it's checked on
  * — and what it's for — is change: what each ride added, the trend, the forecast. So its watts
  * are anchored to the FTP every other page uses (today's), and move with the model from there.
+ * Only forward, though: read backwards, a new FTP would lift every day behind it (ftpOn).
  */
 function ftpScale(b: Built) {
   const now = b.cap[b.todayIndex + 1]?.capacity ?? b.cap[b.cap.length - 1]?.capacity;
@@ -164,6 +166,14 @@ function planBandsForRide(r: RideInput, ftp: number): Bands {
 }
 
 const dateOf = (b: Built, i: number) => iso(addDays(parseISO(b.start), i));
+
+/**
+ * FTP on a day as it stood then: the FTP in force that day, the one its rides' zones and TSS used.
+ * Each day's estimate sees only the rides up to it, so a later ride never rewrites it — a new best
+ * raises FTP from its own day on. (The model's capacity on a past day in today's watts is hindsight:
+ * anchored to today's FTP, it would put a breakthrough today into the weeks before it.)
+ */
+const ftpOn = (date: string) => thresholdsFor(date).ftp;
 const wattsOf = (cap: number, logPart: number) => cap - cap * Math.exp(-logPart);
 
 /** Your fitness day by day, what built it, and where the plan ahead takes it. */
@@ -183,13 +193,17 @@ export function fitnessReport(from?: string) {
     const h = i - (b.todayIndex + 1);
     const r = ahead ? forecastRange(c.capacity, h) : null;
     const u = ahead ? forecastRange(b.capUsual[i].capacity, h) : null;
+    const date = dateOf(b, i);
     days.push({
-      date: dateOf(b, i),
-      ftp: Math.round(c.capacity * FTP_OF_20 * 10) / 10,
+      date,
+      // as it stood that day; ahead, where the model takes today's
+      ftp: ahead ? Math.round(c.capacity * FTP_OF_20 * 10) / 10 : ftpOn(date),
       // the fitness each intensity has built and the fatigue carried, in W of FTP, that morning
       fitness: c.parts.fitness.map((p) => Math.round(wattsOf(c.capacity, p) * FTP_OF_20 * 10) / 10),
       fatigue: Math.round(wattsOf(c.capacity, c.parts.fatigue) * FTP_OF_20 * 10) / 10,
-      best: b.days[i]?.best20 != null && i <= b.todayIndex ? Math.round(b.days[i].best20! * FTP_OF_20) : null,
+      // the day's best 20 minutes, and as FTP the classic way (95 %): what FTP can't sit below
+      best20: b.days[i]?.best20 != null && i <= b.todayIndex ? Math.round(b.days[i].best20!) : null,
+      best: b.days[i]?.best20 != null && i <= b.todayIndex ? Math.round(hourPower(b.days[i].best20!, 1200)) : null,
       load: Math.round(b.days[i]?.load ?? 0),
       // the day's load below, around and above threshold (ahead: as planned)
       bands: (b.days[i]?.bands ?? [0, 0, 0]).map((v) => Math.round(v)),
@@ -233,7 +247,9 @@ export function fitnessReport(from?: string) {
       };
     })
     .filter(Boolean);
-  const change = (d: number) => Math.round((at(b.todayIndex + 1) - at(b.todayIndex + 1 - d)) * FTP_OF_20 * 10) / 10;
+  // how FTP moved, as it stood then and now; and what the model puts down to your riding
+  const change = (d: number) => thresholdsFor(t).ftp - ftpOn(iso(subDays(parseISO(t), d)));
+  const fromRiding = (d: number) => Math.round((at(b.todayIndex + 1) - at(b.todayIndex + 1 - d)) * FTP_OF_20 * 10) / 10;
   return {
     today: t,
     source: FITNESS_PRIOR.source,
@@ -242,6 +258,7 @@ export function fitnessReport(from?: string) {
       ftp: Math.round(nowCap.capacity * FTP_OF_20 * 10) / 10,
       capacity: Math.round(nowCap.capacity),
       change: { 7: change(7), 28: change(28), 90: change(90) },
+      fromRiding: { 7: fromRiding(7), 28: fromRiding(28), 90: fromRiding(90) },
       fitness: nowCap.parts.fitness.map((p) => Math.round(wattsOf(nowCap.capacity, p) * FTP_OF_20)),
       fatigue: Math.round(wattsOf(nowCap.capacity, nowCap.parts.fatigue) * FTP_OF_20),
       /** where the model puts you with none of the riding it remembers: its baseline */
@@ -275,7 +292,7 @@ export function activityEffect(id: number) {
     /** days since; and what's left of it now, if it's within six weeks */
     age,
     now: age >= 1 && age <= e.net.length ? scale(e.net[age - 1]) : null,
-    ftpThen: Math.round(capThen * FTP_OF_20),
+    ftpThen: ftpOn(dateOf(b, x.day)),
   };
 }
 

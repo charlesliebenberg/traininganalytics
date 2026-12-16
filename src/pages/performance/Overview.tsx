@@ -59,7 +59,7 @@ export function Overview() {
   const tr = outlook.data?.ftp.trainerRoad;
   // race day when it's within the four weeks forecast; else four weeks out
   const ahead = f.data?.raceDay && f.data.race ? { name: f.data.race.name, ...f.data.raceDay.written } : f.data?.horizon ? { name: `In ${Math.round(f.data.horizon.days / 7)} weeks`, ...f.data.horizon.written } : null;
-  const trend = fit.data?.now.change['28'] ?? null;
+  const trend = fit.data?.now.fromRiding['28'] ?? null;
   const peak = peaks.data?.peaks[0];
   const nowFtp = peaks.data?.now.ftp ?? ftp;
 

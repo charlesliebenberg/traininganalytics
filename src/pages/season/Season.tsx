@@ -106,16 +106,20 @@ function SeasonTimeline({ lens }: { lens: React.ReactNode }) {
     const raceDate = d?.race?.date ?? null;
     const inWeek = (ws: string, date: string | null) => !!date && date >= ws && date <= iso(addDays(parseISO(ws), 6));
     const chipAct = (a: JournalWeek['daily'][number]['acts'][number]): ChipAct => ({ id: a.id, sport: a.sport, title: activityTitle(a), brief: sessionBrief({ sport: a.sport, sessionType: a.type, sessionLong: a.long, mainSet: a.mainSet }), tss: a.tss, moving: a.moving, type: a.type, felt: a.felt });
-    // FTP the morning a week starts and the morning after it ends (ahead: the forecast's middle)
+    // FTP going into a week and coming out of it. Behind today a day's FTP is the one in force that
+    // day, its rides counted: from the day before the week to its last day (or today). Ahead, the
+    // forecast's middle the morning the week starts and the morning after it ends
     const ftpOn = (date: string) => {
       const x: FitnessDay | undefined = fitBy.get(date);
       return x ? (x.ahead ? (x.mid ?? null) : x.ftp) : null;
     };
+    const behind = (date: string) => !!fitBy.get(date) && !fitBy.get(date)!.ahead;
+    const dayBefore = (date: string) => iso(subDays(parseISO(date), 1));
     const weekFtp = (ws: string) => {
       const after = iso(addDays(parseISO(ws), 7));
       const endOn = [after, iso(addDays(parseISO(today), 1)), ...(d?.end && d.end >= ws ? [d.end] : [])].filter((x) => x >= ws).sort()[0];
-      const end = ftpOn(endOn);
-      const start = ftpOn(ws);
+      const end = ftpOn(behind(endOn) ? dayBefore(endOn) : endOn);
+      const start = ftpOn(behind(ws) ? dayBefore(ws) : ws);
       return { ftp: end, ftpDelta: end != null && start != null ? end - start : null };
     };
     const fromJournal = (w: JournalWeek, when: 'past' | 'now'): WeekModel => {
@@ -276,7 +280,7 @@ function SeasonTimeline({ lens }: { lens: React.ReactNode }) {
         title={chartLens === 'ftp' ? 'FTP' : 'Fitness and form'}
         subtitle={
           chartLens === 'ftp'
-            ? `Day by day from your riding over the last ${CHART_WEEKS} weeks, your hard 20-minute efforts against it, then where TrainerRoad’s plan takes it over the next four weeks${usual ? ' (dotted: at the share you usually ride)' : ''}. Shaded: where half, and four in five, of forecasts like it landed.`
+            ? `As it stood each day over the last ${CHART_WEEKS} weeks (never rewritten by a later ride), your hard 20-minute efforts at 95 % against it, then where the fitness model takes it on TrainerRoad’s plan over the next four weeks${usual ? ' (dotted: at the share you usually ride)' : ''}. Shaded: where half, and four in five, of forecasts like it landed.`
             : `The last ${CHART_WEEKS} weeks as ridden, then the next four weeks of TrainerRoad’s plan ridden forward${usual ? ' (dotted: at the share you usually ride)' : ''} · click a day to find its week`
         }
         actions={
