@@ -12,9 +12,9 @@ export function Timeline() {
   const places = new Map(family.places.map((p) => [p.id, p]));
   return (
     <div className="absolute inset-0 overflow-y-auto">
-      <div className="pointer-events-none sticky top-4 z-20 flex justify-center max-sm:top-[68px]"><Segmented className="pointer-events-auto !rounded-full" value={mode} onChange={setMode} options={[{ value: 'stories', label: 'Stories' }, { value: 'all', label: 'All events' }]} /></div>
+      <div className="pointer-events-none sticky top-4 z-20 flex justify-center max-sm:top-[68px]"><Segmented className="pointer-events-auto !rounded-full" value={mode} onChange={setMode} options={[{ value: 'stories', label: 'Featured' }, { value: 'all', label: 'All events' }]} /></div>
       <ol className="mx-auto max-w-4xl px-4 pt-28 pb-40 sm:pt-16">
-        {!events.length && <li className="serif py-20 text-center text-[20px] text-muted">Nothing on the timeline yet. Add an event with the + button.</li>}
+        {!events.length && <li className="serif py-20 text-center text-[20px] text-muted">{mode === 'stories' ? 'No featured events. Choose All events to see the full timeline.' : 'Add an event with a date to start the timeline.'}</li>}
         {events.map((e, i) => {
           const a = e.artifactIds.map((id) => family.artifacts.find((x) => x.id === id)).find((x) => !!x);
           const year = yearOf(e.date);

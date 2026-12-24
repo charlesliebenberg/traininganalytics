@@ -21,6 +21,7 @@ import { exportTree, importTree } from './transfer';
 
 const Places = lazy(() => import('./Places').then((m) => ({ default: m.Places })));
 const VIEWS = ['tree', 'artifacts', 'timeline', 'places', 'summary'] as const;
+const VIEW_LABELS = { tree: 'Tree', artifacts: 'Records', timeline: 'Timeline', places: 'Map', summary: 'Story' };
 type Saved = { rev: number; family: FamilyData };
 
 /**
@@ -98,7 +99,7 @@ export function Family() {
   if (!app)
     return (
       <div className="family flex h-full items-center justify-center">
-        {error ? <div role="alert" className="text-center text-[13.5px]"><p>Can’t load the family tree: {(error as Error).message}</p><button type="button" className="mt-3 rounded-full bg-inverse px-4 py-2 text-inverse-ink" onClick={() => void refetch()}>Try again</button></div> : <Spinner />}
+        {error ? <div role="alert" className="text-center text-[13.5px]"><p>The family tree couldn’t load.</p><p>{(error as Error).message}</p><button type="button" className="mt-3 rounded-full bg-inverse px-4 py-2 text-inverse-ink" onClick={() => void refetch()}>Try again</button></div> : <Spinner />}
       </div>
     );
 
@@ -109,11 +110,11 @@ export function Family() {
     setImporting(true);
     try {
       const next = await importTree(f, family);
-      if (JSON.stringify(next) === JSON.stringify(family)) return toast('There’s nothing new in that file.');
+      if (JSON.stringify(next) === JSON.stringify(family)) return toast('The tree is already up to date.');
       if (!(await save(next))) return;
       nav('/family');
       const added = next.people.length - family.people.length;
-      if (!empty) toast(added > 0 ? `Updated, with ${added} new ${added === 1 ? 'person' : 'people'}.` : 'Updated.');
+      if (!empty) toast(added > 0 ? `Added ${added} ${added === 1 ? 'person' : 'people'} to the tree.` : 'Family tree updated.');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -130,10 +131,10 @@ export function Family() {
         {empty ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
             <h1 className="serif text-[44px] leading-none">Family Tree</h1>
-            <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Open your family file once. It’s kept here from then on, on every device.</p>
+            <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Import a family tree file or add the first person. You can open the same tree on any device when you sign in.</p>
             <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-              <button type="button" disabled={importing} onClick={() => file.current?.click()} className="h-11 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60">{importing ? 'Opening…' : 'Open family file'}</button>
-              <button type="button" disabled={importing} onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Start with yourself</button>
+              <button type="button" disabled={importing} onClick={() => file.current?.click()} className="h-11 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60">{importing ? 'Importing…' : 'Import a tree'}</button>
+              <button type="button" disabled={importing} onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Add the first person</button>
             </div>
           </div>
         ) : (
@@ -152,7 +153,7 @@ export function Family() {
           )}>
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
             {!empty && <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Update from a file</MenuItem>}
-            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Download a copy</MenuItem>}
+            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
           </Menu>
           {!empty && (
             <div className="flex gap-2">
@@ -160,21 +161,21 @@ export function Family() {
               <Menu label="Add" button={({ toggle, open: o }) => <button type="button" onClick={toggle} aria-expanded={o} aria-label="Add" className="pill flex h-10 w-10 items-center justify-center"><Plus className="h-4 w-4" /></button>}>
                 <MenuItem icon={<UserPlus />} onClick={() => setEditing({ kind: 'person', id: null })}>Person</MenuItem>
                 <MenuItem icon={<CalendarPlus />} onClick={() => setEditing({ kind: 'event', id: null })}>Event</MenuItem>
-                <MenuItem icon={<FileText />} onClick={() => setEditing({ kind: 'artifact', id: null })}>Document or photo</MenuItem>
+                <MenuItem icon={<FileText />} onClick={() => setEditing({ kind: 'artifact', id: null })}>Record or photo</MenuItem>
               </Menu>
             </div>
           )}
         </div>
 
         {!empty && (
-          <nav aria-label="Views" className="no-print pill absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 p-1 lg:bottom-5 lg:left-5 lg:translate-x-0">
-            {VIEWS.map((v) => <NavLink key={v} to={v === 'tree' ? '/family' : `/family/${v}`} end className={() => clsx('flex h-9 items-center rounded-full px-3 text-[12.5px] capitalize sm:px-3.5 lg:h-8', view === v ? 'bg-surface-3 font-medium' : 'text-ink-2 hover:text-ink')}>{v}</NavLink>)}
+          <nav aria-label="Family history" className="no-print pill absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 p-1 lg:bottom-5 lg:left-5 lg:translate-x-0">
+            {VIEWS.map((v) => <NavLink key={v} to={v === 'tree' ? '/family' : `/family/${v}`} end className={() => clsx('flex h-9 items-center rounded-full px-2.5 text-[12.5px] sm:px-3.5 lg:h-8', view === v ? 'bg-surface-3 font-medium' : 'text-ink-2 hover:text-ink')}>{VIEW_LABELS[v]}</NavLink>)}
           </nav>
         )}
         {person && <PersonPanel person={person} />}
         {artifact && <Viewer artifact={artifact} />}
         {editing && <Editor editing={editing} />}
-        {importing && !empty && <div role="status" className="panel absolute top-1/2 left-1/2 z-[60] flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-2xl px-5 py-4 text-[13.5px]"><Spinner />Updating the tree…</div>}
+        {importing && !empty && <div role="status" className="panel absolute top-1/2 left-1/2 z-[60] flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-2xl px-5 py-4 text-[13.5px]"><Spinner />Saving changes…</div>}
         {searching && <Finder onClose={() => setSearching(false)} />}
       </div>
     </FamilyContext.Provider>
@@ -193,7 +194,7 @@ function Finder({ onClose }: { onClose: () => void }) {
     return [
       ...family.people.filter((p) => hit(p.name, lifespan(p), relationship(family, p))).map((p) => ({ id: p.id, icon: <Avatar person={p} size={30} />, label: p.name, hint: [relationship(family, p), lifespan(p)].filter(Boolean).join(' · '), run: () => openPerson(p.id) })),
       ...family.places.filter((p) => words.length && hit(p.name, p.region)).map((p) => ({ id: `at-${p.id}`, icon: <MapPin className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: p.name, hint: p.region, run: () => nav(`/family/places?at=${encodeURIComponent(p.id)}`) })),
-      ...family.artifacts.filter((a) => words.length && hit(a.title, a.kind, a.text)).map((a) => ({ id: `a-${a.id}`, icon: <FileText className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: a.title, hint: showDate(a.date), run: () => openArtifact(a.id) })),
+      ...family.artifacts.filter((a) => words.length && hit(a.title, a.kind, a.text, a.description, a.translation, a.source?.title, a.source?.note)).map((a) => ({ id: `a-${a.id}`, icon: <FileText className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: a.title, hint: showDate(a.date), run: () => openArtifact(a.id) })),
     ].slice(0, 40);
   }, [family, text, nav, openPerson, openArtifact]);
   const list = useRef<HTMLUListElement>(null);
@@ -210,10 +211,10 @@ function Finder({ onClose }: { onClose: () => void }) {
   };
   return (
     <div className="animate-fade fixed inset-0 z-[60] flex items-start justify-center bg-black/25 px-3 pt-[10dvh]" onMouseDown={onClose}>
-      <div role="dialog" aria-modal aria-label="Search the family" className="panel w-full max-w-lg overflow-hidden rounded-3xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal aria-label="Search the family tree" className="panel w-full max-w-lg overflow-hidden rounded-3xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex h-14 items-center gap-3 border-b border-line px-5">
           <Search className="h-4 w-4 text-muted" />
-          <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0); }} placeholder="A name, a place, a document" aria-label="Search" className="flex-1 bg-transparent text-[16px] outline-none"
+          <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0); }} placeholder="Search people, places and records" aria-label="Search" className="flex-1 bg-transparent text-[16px] outline-none"
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose();
               else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
@@ -224,7 +225,7 @@ function Finder({ onClose }: { onClose: () => void }) {
           {items.map((it, i) => (
             <li key={it.id}><button type="button" onMouseMove={() => setActive(i)} onClick={() => run(i)} className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left', i === active && 'bg-surface-2')}>{it.icon}<span className="min-w-0 flex-1 truncate text-[13.5px]">{it.label}</span><span className="shrink-0 text-[12px] text-muted">{it.hint}</span></button></li>
           ))}
-          {!items.length && <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing matches “{text}”.</li>}
+          {!items.length && <li className="px-3 py-6 text-center text-[13px] text-muted">No results for “{text}”.</li>}
         </ul>
       </div>
     </div>

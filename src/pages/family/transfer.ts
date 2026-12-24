@@ -14,7 +14,7 @@ export function download(name: string, content: string, type: string) {
 export async function uploadPicture(file: Blob): Promise<string> {
   let body = file;
   const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) throw new Error('That file isn’t a picture this browser can read.');
+  if (!bitmap) throw new Error('This browser can’t open the image. Try a JPEG or PNG file.');
   const scale = Math.min(1, 3000 / Math.max(bitmap.width, bitmap.height));
   if (scale < 1 || file.size > 2_500_000 || !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
     const canvas = document.createElement('canvas');
@@ -24,7 +24,7 @@ export async function uploadPicture(file: Blob): Promise<string> {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    body = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('That picture couldn’t be read.'))), 'image/jpeg', 0.86));
+    body = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('The browser couldn’t prepare the image for upload.'))), 'image/jpeg', 0.86));
   }
   return (await http<{ id: string }>('/family/files', { method: 'POST', body, headers: { 'Content-Type': body.type } })).id;
 }
@@ -38,7 +38,7 @@ export async function importTree(file: Blob, mine: Family): Promise<Family> {
   try {
     json = JSON.parse(await file.text());
   } catch {
-    throw new Error('This isn’t a family tree file.');
+    throw new Error('This isn’t a family tree file. Choose a JSON backup or update.');
   }
   const theirs = readFamily(json);
   // a picture's id means nothing outside the tree it came from: only pictures in the file count
@@ -54,12 +54,12 @@ export async function exportTree(f: Family) {
   for (const a of out.artifacts) {
     if (!a.image) continue;
     const r = await fetch(pictureUrl(a.image), { credentials: 'include' });
-    if (!r.ok) throw new Error(`The picture for “${a.title}” couldn’t be read, so nothing was exported.`);
+    if (!r.ok) throw new Error(`The backup failed because the image for “${a.title}” couldn’t load.`);
     const blob = await r.blob();
     a.image = await new Promise<string>((ok, no) => {
       const reader = new FileReader();
       reader.onload = () => ok(reader.result as string);
-      reader.onerror = () => no(new Error('A picture couldn’t be read, so nothing was exported.'));
+      reader.onerror = () => no(new Error('The backup failed because an image couldn’t be read.'));
       reader.readAsDataURL(blob);
     });
   }

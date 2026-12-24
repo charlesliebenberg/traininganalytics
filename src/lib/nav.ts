@@ -56,7 +56,7 @@ export const DESTINATIONS: Destination[] = [
   { to: '/performance/trainerroad', label: 'TrainerRoad', hint: 'Performance', keywords: 'tr ai ftp detection progression levels survey', icon: Gauge },
   { to: '/activities', label: 'Activities', hint: 'All of them', keywords: 'rides runs swims list', icon: ListOrdered },
   { to: '/activities?view=map', label: 'Map', hint: 'Activities', keywords: 'heatmap routes gps', icon: ListOrdered },
-  { to: '/family', label: 'Family tree', hint: 'Its own place', keywords: 'ancestry ancestors genealogy relatives history', icon: Network },
+  { to: '/family', label: 'Family tree', hint: 'People, stories and records', keywords: 'ancestry ancestors genealogy relatives history', icon: Network },
   { to: '/settings', label: 'Settings', hint: 'Connections, athlete, data', keywords: 'strava eight sleep trainerroad import preferences units zones', icon: Settings },
 ];
 

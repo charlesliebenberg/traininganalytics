@@ -196,7 +196,7 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
   }, [slots, selected]);
 
   const choose = (s: Slot) => (s.person ? openPerson(s.person.id) : edit({ kind: 'person', id: null, child: { id: s.childId!, as: s.slot % 2 ? 'motherId' : 'fatherId' } }));
-  const label = (s: Slot) => (s.person ? s.person.name : `${s.slot % 2 ? 'Mother' : 'Father'} of ${person(s.childId!)!.name}: not known. Add`);
+  const label = (s: Slot) => (s.person ? s.person.name : `Add ${person(s.childId!)!.name}’s ${s.slot % 2 ? 'mother' : 'father'}`);
   const slotProps = (s: Slot) => ({
     className: 'slot',
     role: 'button',
@@ -288,11 +288,11 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
         )}>
           {Array.from({ length: deepest }, (_, i) => deepest - i).map((g) => <MenuItem key={g} onClick={() => setGens(g)} hint={g === shown ? '✓' : undefined}>{g + 1} generations</MenuItem>)}
         </Menu>
-        <Menu className="!top-auto bottom-full mb-2" label="Chart" button={({ toggle, open }) => (
-          <button type="button" className={pill} onClick={toggle} aria-expanded={open} aria-label="Chart type"><Network className="h-4 w-4" /><span className="hidden sm:inline">{kind === 'fan' ? 'Fan chart' : 'Pedigree'}</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
+        <Menu className="!top-auto bottom-full mb-2" label="Tree layout" button={({ toggle, open }) => (
+          <button type="button" className={pill} onClick={toggle} aria-expanded={open} aria-label="Tree layout"><Network className="h-4 w-4" /><span className="hidden sm:inline">{kind === 'fan' ? 'Fan chart' : 'Pedigree chart'}</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
         )}>
           <MenuItem onClick={() => setKind('fan')} hint={kind === 'fan' ? '✓' : undefined}>Fan chart</MenuItem>
-          <MenuItem onClick={() => setKind('pedigree')} hint={kind === 'pedigree' ? '✓' : undefined}>Pedigree</MenuItem>
+          <MenuItem onClick={() => setKind('pedigree')} hint={kind === 'pedigree' ? '✓' : undefined}>Pedigree chart</MenuItem>
         </Menu>
         <ZoomPill k={view.k} onZoom={zoomBy} onFit={() => { const v = whole(); if (v) flyTo(v); }} />
       </Controls>

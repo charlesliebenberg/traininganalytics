@@ -46,7 +46,7 @@ export function Summary() {
         <article className="serif mx-auto max-w-[600px] px-6 pt-28 pb-44">
           <h1 className="text-center text-[42px] leading-[46px] sm:text-[58px] sm:leading-[62px]">{family.title}</h1>
           <hr className="mx-auto my-12 w-10 border-line-strong" />
-          {!family.chapters.length && <p className="text-center text-[19px] text-muted">No chapters have been written yet.</p>}
+          {!family.chapters.length && <p className="text-center text-[19px] text-muted">The family history has no chapters yet.</p>}
           {family.chapters.map((c: Chapter, i) => (
             <section key={c.id} ref={(x) => void (heads.current[i] = x)} className="mb-20 scroll-mt-24">
               <p className="text-center text-[15px] text-accent italic">{[c.line, `Chapter ${i + 1}`, c.year].filter(Boolean).join(' · ')}</p>
@@ -56,7 +56,7 @@ export function Summary() {
           ))}
         </article>
       </div>
-      <nav aria-label="Chapters" className="no-print absolute top-1/2 left-5 hidden -translate-y-1/2 flex-col lg:flex">
+      <nav aria-label="Table of contents" className="no-print absolute top-1/2 left-5 hidden -translate-y-1/2 flex-col lg:flex">
         {family.chapters.map((c, i) => (
           <button key={c.id} type="button" aria-label={c.title} aria-current={now === i} onClick={() => heads.current[i]?.scrollIntoView({ behavior: 'smooth' })} className="group flex h-4 items-center gap-3">
             <span className={clsx('h-px transition-all', now === i ? 'w-5 bg-ink' : 'w-3 bg-[#a9ab9d] group-hover:w-5')} />
@@ -65,11 +65,11 @@ export function Summary() {
         ))}
       </nav>
       <Controls>
-        <Menu className="!top-auto bottom-full mb-2" label="Download" button={({ toggle, open }) => (
-          <button type="button" onClick={toggle} aria-expanded={open} className="pill flex h-10 items-center gap-2 px-4 text-[12.5px]"><Download className="h-4 w-4" />Download<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
+        <Menu className="!top-auto bottom-full mb-2" label="Print or download the family story" button={({ toggle, open }) => (
+          <button type="button" onClick={toggle} aria-expanded={open} className="pill flex h-10 items-center gap-2 px-4 text-[12.5px]"><Download className="h-4 w-4" />Print or download<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
         )}>
           <MenuItem icon={<Printer />} onClick={() => setTimeout(() => window.print(), 50)}>Print or save as PDF</MenuItem>
-          <MenuItem icon={<FileText />} onClick={() => download(`${family.title}.md`, markdown(family), 'text/markdown')}>Text (Markdown)</MenuItem>
+          <MenuItem icon={<FileText />} onClick={() => download(`${family.title}.md`, markdown(family), 'text/markdown')}>Download as Markdown</MenuItem>
         </Menu>
       </Controls>
     </>

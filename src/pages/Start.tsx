@@ -38,7 +38,7 @@ export function Start() {
         </Link>
         <Link to="/family" className={`${card} min-h-[34dvh] bg-[#f5f6f0] text-[#1a1b17]`}>
           <svg viewBox="0 0 300 175" className="w-full flex-1 px-6 pt-6" aria-hidden>{fanCells()}<circle cx="150" cy="132" r="19" fill="#fff" /></svg>
-          <span className={go}><span><span className="serif block text-[28px] leading-8 italic">Family Tree</span><span className="mt-1 block text-[13.5px] text-[#5b5d53]">Where you come from</span></span><ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" /></span>
+          <span className={go}><span><span className="serif block text-[28px] leading-8 italic">Family Tree</span><span className="mt-1 block text-[13.5px] text-[#5b5d53]">Family stories, photographs and records</span></span><ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" /></span>
         </Link>
       </div>
     </main>

@@ -115,8 +115,8 @@ export function Places({ selected, onSelect }: { selected: string | null; onSele
 
   return (
     <>
-      <div ref={setBox} className="absolute inset-0 isolate" aria-label="Map of the family’s places" />
-      {failed && <p className="pill absolute top-20 left-1/2 z-10 -translate-x-1/2 px-4 py-2 text-[12.5px]">The map’s outlines didn’t load. The places are still here.</p>}
+      <div ref={setBox} className="absolute inset-0 isolate" aria-label="Family history map" />
+      {failed && <p className="pill absolute top-20 left-1/2 z-10 -translate-x-1/2 px-4 py-2 text-[12.5px]">Map boundaries are unavailable. You can still select a place.</p>}
       <p className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 text-[10px] text-muted max-lg:hidden">Natural Earth</p>
       <Controls>
         <Menu className="!top-auto bottom-full mb-2" label="Years" button={({ toggle, open }) => (
@@ -147,8 +147,8 @@ function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEv
         <h2 className="serif text-[30px] leading-8">{place.name}</h2>
         <p className="mt-1.5 text-[13px]">{[place.region, years.length && (Math.min(...years) === Math.max(...years) ? years[0] : `${Math.min(...years)} – ${Math.max(...years)}`)].filter(Boolean).join(' · ')}</p>
         <p className="text-[12px] text-muted">{by.size} {by.size === 1 ? 'person' : 'people'} · {events.length} event{events.length === 1 ? '' : 's'}</p>
-        <h3 className="serif mt-6 text-[19px]">People & events</h3>
-        <label className="mt-2 flex h-9 items-center gap-2 rounded-xl bg-surface-2 px-3 text-muted"><Search className="h-4 w-4" /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by name, year or event" aria-label="Filter by name, year or event" className="w-full bg-transparent text-[13px] text-ink outline-none max-md:text-[16px]" /></label>
+        <h3 className="serif mt-6 text-[19px]">People and events</h3>
+        <label className="mt-2 flex h-9 items-center gap-2 rounded-xl bg-surface-2 px-3 text-muted"><Search className="h-4 w-4" /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search by name, year or event" aria-label="Search by name, year or event" className="w-full bg-transparent text-[13px] text-ink outline-none max-md:text-[16px]" /></label>
         <ul className="mt-2 divide-y divide-line">
           {rows.map(({ p, list }) => (
             <li key={p.id} className="py-3.5">
@@ -160,7 +160,7 @@ function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEv
               {list.map((e) => <p key={e.id} className="mt-2 pl-[46px] text-[12.5px]">{[showDate(e.date), e.title].filter(Boolean).join(' · ')}</p>)}
             </li>
           ))}
-          {!rows.length && <li className="py-4 text-[13px] text-muted">{text ? 'No one matches that.' : 'No one is linked to this place yet.'}</li>}
+          {!rows.length && <li className="py-4 text-[13px] text-muted">{text ? 'No matching results.' : 'No family members linked to this place.'}</li>}
         </ul>
       </div>
     </SidePanel>
