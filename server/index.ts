@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { config } from './config';
 import { api } from './api';
 import { family } from './family';
+import { applyFamilyEdition } from './family-edition';
 import { authEnabled, requireAuth, session } from './auth';
 import { startScheduler } from './sync';
 import { startSleepSync } from './providers/eightsleep';
@@ -19,6 +20,7 @@ import { warmEffortSeries } from './efforts';
 import { applyTimezone, athleteTimezone, log } from './db';
 
 applyTimezone(athleteTimezone());
+if (config.production) applyFamilyEdition();
 
 const app = new Hono();
 
