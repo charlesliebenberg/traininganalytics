@@ -26,6 +26,8 @@ const at = (r: number, a: number) => [r * Math.sin(a), -r * Math.cos(a)] as cons
 
 interface Wedge extends Shape { a0: number; a1: number; r0: number; r1: number }
 
+/** The least of the room a parent gets, near the middle: a line hard to trace still has its place. */
+const LEAST = [0.36, 0.3, 0.2];
 /** Each line gets room for the people known in it, so a line traced far back isn't crushed. */
 function fan(slots: Map<number, Slot>): Wedge[] {
   const weight = new Map<number, number>();
@@ -48,7 +50,8 @@ function fan(slots: Map<number, Slot>): Wedge[] {
     const share = (m: number) => (weight.get(m) ?? 0) ** 0.8;
     const total = share(n * 2) + share(n * 2 + 1);
     if (!total) return;
-    const mid = a0 + ((a1 - a0) * share(n * 2)) / total;
+    const least = LEAST[slot.gen] ?? 0;
+    const mid = a0 + (a1 - a0) * Math.min(1 - least, Math.max(least, share(n * 2) / total));
     place(n * 2, a0, mid);
     place(n * 2 + 1, mid, a1);
   };
@@ -132,13 +135,15 @@ function pedigree(slots: Map<number, Slot>): Card[] {
 }
 
 // ---------- the view ----------
+/** A deep tree opens on the generations whose names can be read at once; the rest are a tap away. */
+const OPENS = 7;
 export function Tree({ selected, focus }: { selected: string | null; focus: { id: string; n: number } | null }) {
   const { family, person, openPerson, edit } = useFamily();
   const slots = useMemo(() => ancestorSlots(family), [family]);
   const deepest = Math.max(0, ...[...slots.values()].map((s) => s.gen));
   const [gens, setGens] = useState<number | null>(null);
   const [kind, setKind] = useState<'fan' | 'pedigree'>('fan');
-  const shown = Math.min(gens ?? deepest, deepest);
+  const shown = Math.min(gens ?? OPENS, deepest);
   const visible = useMemo(() => new Map([...slots].filter(([, s]) => s.gen <= shown)), [slots, shown]);
   const wedges = useMemo(() => (kind === 'fan' ? fan(visible) : []), [visible, kind]);
   const cards = useMemo(() => (kind === 'pedigree' ? pedigree(visible) : []), [visible, kind]);
@@ -175,14 +180,14 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
   const done = useRef(0);
   useEffect(() => {
     if (!el || !focus || done.current === focus.n) return;
-    if (gens != null && ![...visible.values()].some((s) => s.person?.id === focus.id)) return setGens(null);
+    if (shown < deepest && ![...visible.values()].some((s) => s.person?.id === focus.id)) return setGens(deepest);
     const shape = shapes.find((s) => s.slot.person?.id === focus.id);
     if (!shape) return;
     done.current = focus.n;
     const wide = el.clientWidth >= 768;
     const k = (kind === 'fan' && shape.slot.gen <= 2 ? 0.7 : 1.1) * (wide ? 1 : 0.7);
     flyTo({ k, x: (wide ? (el.clientWidth - 420) / 2 : el.clientWidth / 2) - shape.cx * k, y: el.clientHeight * (wide ? 0.5 : 0.17) - shape.cy * k }, 900);
-  }, [focus, el, shapes, visible, gens, kind, flyTo]);
+  }, [focus, el, shapes, visible, shown, deepest, kind, flyTo]);
 
   const line = useMemo(() => {
     const out = new Set<number>();
@@ -279,9 +284,9 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
       </div>
       <Controls>
         <Menu className="!top-auto bottom-full mb-2 max-h-80 overflow-y-auto" label="Generations" button={({ toggle, open }) => (
-          <button type="button" className={pill} onClick={toggle} aria-expanded={open} aria-label={`${shown + 1} generations`}><Layers className="h-4 w-4" /><span className="sm:hidden">{shown + 1}</span><span className="hidden sm:inline">{shown + 1} generations</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
+          <button type="button" className={pill} onClick={toggle} aria-expanded={open} aria-label={`${shown + 1} generations`}><Layers className="h-4 w-4" /><span className="sm:hidden">{shown + 1}</span><span className="hidden sm:inline">{shown < deepest ? `${shown + 1} of ${deepest + 1}` : shown + 1} generations</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
         )}>
-          {Array.from({ length: deepest }, (_, i) => deepest - i).map((g) => <MenuItem key={g} onClick={() => setGens(g === deepest ? null : g)} hint={g === shown ? '✓' : undefined}>{g + 1} generations</MenuItem>)}
+          {Array.from({ length: deepest }, (_, i) => deepest - i).map((g) => <MenuItem key={g} onClick={() => setGens(g)} hint={g === shown ? '✓' : undefined}>{g + 1} generations</MenuItem>)}
         </Menu>
         <Menu className="!top-auto bottom-full mb-2" label="Chart" button={({ toggle, open }) => (
           <button type="button" className={pill} onClick={toggle} aria-expanded={open} aria-label="Chart type"><Network className="h-4 w-4" /><span className="hidden sm:inline">{kind === 'fan' ? 'Fan chart' : 'Pedigree'}</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>

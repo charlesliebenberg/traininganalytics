@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorName, ancestorSlots, byDate, initials, lifespan, pathsToRoot, readFamily, relationship, relatives, showDate } from './family';
+import { ancestorName, ancestorSlots, byDate, initials, lifespan, pathsToRoot, mergeFamily, readFamily, relationship, relatives, showDate } from './family';
 
 // an invented family
 const tree = () =>
@@ -65,5 +65,23 @@ describe('family tree', () => {
     expect(f.artifacts[0]!.regions.map((r) => r.id)).toEqual(['r']);
     expect(f.artifacts[0]!.compare).toEqual([{ artifactId: 'two', label: 'Same day', here: 'r', there: null }]);
     expect(f.artifacts[1]).toMatchObject({ regions: [], compare: [], translation: '' });
+  });
+
+  it('takes in a newer copy without undoing what was changed here', () => {
+    const at = (people: object[], artifacts: object[] = []) => readFamily({ title: 'T', people, artifacts });
+    const base = at([{ id: 'a', name: 'A', story: 'old' }, { id: 'b', name: 'B' }, { id: 'gone', name: 'G' }], [{ id: 'd', title: 'D' }]);
+    const mine = at([{ id: 'a', name: 'A renamed', story: 'old' }, { id: 'b', name: 'B' }, { id: 'own', name: 'Own' }], [{ id: 'd', title: 'D', image: 'stored' }]);
+    const theirs = at([{ id: 'a', name: 'A', story: 'new', fatherId: 'c' }, { id: 'b', name: 'Bee' }, { id: 'c', name: 'C' }, { id: 'gone', name: 'G' }], [{ id: 'd', title: 'Dee', image: 'data:image/png;base64,AA' }]);
+    const f = mergeFamily(mine, theirs, base);
+    expect(f.people.map((p) => p.id)).toEqual(['a', 'b', 'c', 'own']);
+    expect(f.people[0]).toMatchObject({ name: 'A renamed', story: 'new', fatherId: 'c' });
+    expect(f.people[1]!.name).toBe('Bee');
+    expect(f.artifacts[0]).toMatchObject({ title: 'Dee', image: 'stored' });
+    // twice changes nothing more
+    expect(mergeFamily(f, theirs, base)).toEqual(f);
+    // without knowing what they had in common, only what's missing is filled in
+    const plain = mergeFamily(mine, theirs, null);
+    expect(plain.people[0]).toMatchObject({ name: 'A renamed', story: 'old', fatherId: 'c' });
+    expect(plain.people.map((p) => p.id)).toEqual(['a', 'b', 'c', 'gone', 'own']);
   });
 });

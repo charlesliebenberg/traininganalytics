@@ -164,6 +164,43 @@ export function readFamily(x: unknown): Family {
   return { title: str(o.title, 200) || 'Family Tree', rootId, people, events, artifacts, places, chapters };
 }
 
+/**
+ * A newer copy of a tree, taken into the one here. Whatever was changed here since the two last
+ * agreed (`base`) stays as it is here: a field edited, someone removed. Without a base, only
+ * what's missing here is filled in. Pictures already here stay.
+ */
+export function mergeFamily(mine: Family, theirs: Family, base: Family | null): Family {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const blank = (v: unknown) => v === null || v === '' || (Array.isArray(v) && !v.length);
+  const list = <T extends { id: string }>(here: T[], there: T[], before: T[]): T[] => {
+    const mineById = new Map(here.map((i) => [i.id, i]));
+    const baseById = new Map(before.map((i) => [i.id, i]));
+    const out: T[] = [];
+    for (const t of there) {
+      const m = mineById.get(t.id);
+      const b = baseById.get(t.id);
+      if (!m) {
+        if (!b) out.push(t); // in the base and not here: removed here
+        continue;
+      }
+      const item = { ...m };
+      for (const k of Object.keys(t) as (keyof T)[]) if (k === 'image' ? blank(m[k]) && !b : b ? same(m[k], b[k]) : blank(m[k])) item[k] = t[k];
+      out.push(item);
+    }
+    const listed = new Set(there.map((i) => i.id));
+    return [...out, ...here.filter((i) => !listed.has(i.id))];
+  };
+  return readFamily({
+    title: base && mine.title === base.title ? theirs.title : mine.title,
+    rootId: mine.rootId ?? theirs.rootId,
+    people: list(mine.people, theirs.people, base?.people ?? []),
+    events: list(mine.events, theirs.events, base?.events ?? []),
+    artifacts: list(mine.artifacts, theirs.artifacts, base?.artifacts ?? []),
+    places: list(mine.places, theirs.places, base?.places ?? []),
+    chapters: list(mine.chapters, theirs.chapters, base?.chapters ?? []),
+  });
+}
+
 // ---------- dates ----------
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** '1910-10-11' → '11 Oct 1910'; 'c. 1854' stays as it is. */
