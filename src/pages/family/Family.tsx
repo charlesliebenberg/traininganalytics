@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import './family.css';
-import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, UserPlus, CalendarPlus } from 'lucide-react';
+import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
 import { lifespan, relationship, showDate, type Family as FamilyData } from '../../../shared/family';
 import { http, queryClient, useApi } from '../../lib/api';
 import { isTyping } from '../../lib/hooks';
@@ -108,7 +108,12 @@ export function Family() {
     if (!f) return;
     setImporting(true);
     try {
-      if (await save(await importTree(f))) nav('/family');
+      const next = await importTree(f, family);
+      if (JSON.stringify(next) === JSON.stringify(family)) return toast('There’s nothing new in that file.');
+      if (!(await save(next))) return;
+      nav('/family');
+      const added = next.people.length - family.people.length;
+      if (!empty) toast(added > 0 ? `Updated, with ${added} new ${added === 1 ? 'person' : 'people'}.` : 'Updated.');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -121,11 +126,11 @@ export function Family() {
   return (
     <FamilyContext.Provider value={app}>
       <div className="family fixed inset-0 overflow-hidden">
+        <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
         {empty ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
             <h1 className="serif text-[44px] leading-none">Family Tree</h1>
             <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Open your family file once. It’s kept here from then on, on every device.</p>
-            <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="mt-7 flex flex-wrap justify-center gap-2.5">
               <button type="button" disabled={importing} onClick={() => file.current?.click()} className="h-11 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60">{importing ? 'Opening…' : 'Open family file'}</button>
               <button type="button" disabled={importing} onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Start with yourself</button>
@@ -146,6 +151,7 @@ export function Family() {
             <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">Family Tree<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
           )}>
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
+            {!empty && <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Update from a file</MenuItem>}
             {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Download a copy</MenuItem>}
           </Menu>
           {!empty && (
@@ -168,6 +174,7 @@ export function Family() {
         {person && <PersonPanel person={person} />}
         {artifact && <Viewer artifact={artifact} />}
         {editing && <Editor editing={editing} />}
+        {importing && !empty && <div role="status" className="panel absolute top-1/2 left-1/2 z-[60] flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-2xl px-5 py-4 text-[13.5px]"><Spinner />Updating the tree…</div>}
         {searching && <Finder onClose={() => setSearching(false)} />}
       </div>
     </FamilyContext.Provider>

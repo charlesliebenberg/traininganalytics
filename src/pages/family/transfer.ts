@@ -1,4 +1,4 @@
-import { readFamily, type Family } from '../../../shared/family';
+import { mergeFamily, readFamily, type Family } from '../../../shared/family';
 import { http } from '../../lib/api';
 import { pictureUrl } from './context';
 
@@ -29,20 +29,22 @@ export async function uploadPicture(file: Blob): Promise<string> {
   return (await http<{ id: string }>('/family/files', { method: 'POST', body, headers: { 'Content-Type': body.type } })).id;
 }
 
-/** A tree from a file, its pictures stored, ready to be saved. */
-export async function importTree(file: Blob): Promise<Family> {
-  let json: unknown;
+/**
+ * A tree from a file, its new pictures stored, ready to be saved: the file's own, or `mine` with
+ * what the file adds. A file made to update a tree carries, as `base`, the one it was made from.
+ */
+export async function importTree(file: Blob, mine: Family): Promise<Family> {
+  let json: { base?: unknown };
   try {
     json = JSON.parse(await file.text());
   } catch {
     throw new Error('This isn’t a family tree file.');
   }
-  const f = readFamily(json);
-  for (const a of f.artifacts) {
-    // a picture's id means nothing outside the tree it came from: only pictures in the file count
-    if (!a.image) continue;
-    a.image = /^data:image\//.test(a.image) ? await uploadPicture(await (await fetch(a.image)).blob()) : null;
-  }
+  const theirs = readFamily(json);
+  // a picture's id means nothing outside the tree it came from: only pictures in the file count
+  for (const a of theirs.artifacts) if (a.image && !/^data:image\//.test(a.image)) a.image = null;
+  const f = mine.people.length ? mergeFamily(mine, theirs, json.base ? readFamily(json.base) : null) : theirs;
+  for (const a of f.artifacts) if (a.image?.startsWith('data:')) a.image = await uploadPicture(await (await fetch(a.image)).blob());
   return f;
 }
 
