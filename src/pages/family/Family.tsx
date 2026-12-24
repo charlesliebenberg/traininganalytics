@@ -31,7 +31,7 @@ type Saved = { rev: number; family: FamilyData };
 export function Family() {
   const { view = 'tree', share } = useParams();
   const readOnly = share !== undefined;
-  const link = share && /^[a-f0-9]{40}$/.test(share) ? share : 'invalid';
+  const link = share && /^(public|[a-f0-9]{40})$/.test(share) ? share : 'invalid';
   const base = readOnly ? `/liebenbergs/${link}` : '/family';
   const endpoint = readOnly ? `/family-reader/${link}` : '/family';
   const [params, setParams] = useSearchParams();
@@ -135,7 +135,9 @@ export function Family() {
     <FamilyContext.Provider value={app}>
       <div className="family fixed inset-0 overflow-hidden">
         {!readOnly && <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />}
-        {empty ? (
+        {empty && readOnly ? (
+          <p className="absolute inset-0 grid place-items-center text-sm">This edition has no people yet.</p>
+        ) : empty ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
             <h1 className="serif text-[44px] leading-none">Family Tree</h1>
             <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Import a family tree file or add the first person. You can open the same tree on any device when you sign in.</p>
@@ -155,7 +157,7 @@ export function Family() {
         )}
 
         <div className="no-print pointer-events-none absolute inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-30 flex items-start justify-between lg:inset-x-5 lg:top-5 [&>*]:pointer-events-auto">
-          {readOnly ? <span className="pill serif flex h-10 items-center px-4 text-[17px] italic">Liebenberg family</span> : <Menu align="left" label="Family Tree" button={({ toggle, open: o }) => (
+          {readOnly ? <Link to="/" aria-label="Liebenberg family · Back to home" className="pill serif flex h-10 items-center px-4 text-[17px] italic">← Liebenberg family</Link> : <Menu align="left" label="Family Tree" button={({ toggle, open: o }) => (
             <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">Family Tree<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
           )}>
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>

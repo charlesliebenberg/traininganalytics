@@ -21,6 +21,7 @@ const Activities = page('Activities', () => import('./pages/Activities'));
 const ActivityDetail = page('ActivityDetail', () => import('./pages/ActivityDetail'));
 const Workouts = page('Workouts', () => import('./pages/Workouts'));
 const Settings = page('Settings', () => import('./pages/Settings'));
+const TrainingReader = page('TrainingReader', () => import('./pages/TrainingReader'));
 const Start = page('Start', () => import('./pages/Start'));
 const Family = page('Family', () => import('./pages/family/Family'));
 
@@ -92,10 +93,13 @@ function Root() {
         <RangeProvider>
           <BrowserRouter>
             <Routes>
+              <Route element={<PageErrorBoundary resetKey="public"><Suspense fallback={<Spinner />}><Outlet /></Suspense></PageErrorBoundary>}>
+                <Route index element={<Start />} />
+                <Route path="training" element={<TrainingReader />} />
+              </Route>
               <Route path="liebenbergs/:share/:view?" element={<PageErrorBoundary resetKey="reader"><Suspense fallback={<Spinner />}><Family /></Suspense></PageErrorBoundary>} />
               <Route element={<AuthGate><Outlet /></AuthGate>}>
                 <Route element={<PageErrorBoundary resetKey=""><Suspense fallback={<Spinner />}><Outlet /></Suspense></PageErrorBoundary>}>
-                  <Route index element={<Start />} />
                   <Route path="family" element={<Family />} />
                   <Route path="family/:view" element={<Family />} />
                 </Route>

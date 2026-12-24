@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { db, q } from './db';
+import { LIEBENBERG_EDITION } from './family-edition';
 
 // A link grants access to one published snapshot. Later private edits stay private.
 db.exec('CREATE TABLE IF NOT EXISTS family_public (link_hash TEXT PRIMARY KEY, data TEXT NOT NULL)');
-const digest = (link: string) => createHash('sha256').update(link).digest('hex');
+// The home tile resolves only the published, redacted edition. Never use the latest private revision.
+const digest = (link: string) => link === 'public' ? LIEBENBERG_EDITION : createHash('sha256').update(link).digest('hex');
 const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' };
 
 export const familyReader = new Hono();
