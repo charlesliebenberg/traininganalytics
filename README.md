@@ -14,7 +14,13 @@ Requires Node.js ≥ 22.13. SQLite is built in (`node:sqlite`), so there is noth
 
 ## What's inside
 
-The site opens on a choice of two: **Training Analytics** (`/today`) and the **Family tree** (`/family`).
+The home page has three read-only tiles. Anyone can open them without signing in.
+
+- **Training Analytics** (`/training`) shows daily totals by sport and fitness trends for the past year, plus planned sessions for seven days. The public API omits names, notes, routes, start times and health readings.
+- **Liebenberg family** (`/liebenbergs/public`) opens the published edition. Changes to the private tree stay private.
+- **Wijngaards family** opens the separate [Wijngaards site](https://wijngaards-family.cloudlesssmile32.chatgpt.site/).
+
+Choose **Owner access** to sign in to the full dashboard (`/today`). The family editor (`/family`) is available from the dashboard menu.
 
 ### Family tree
 
@@ -202,7 +208,7 @@ Per-activity metrics, mean-max curves (power, NP, HR, speed, VAM, fatigue-state 
 | `TRAINERROAD_CALENDAR_URL` | | Or TrainerRoad's calendar export URL, for the plan without intervals |
 | `TRAINERROAD_SYNC_MINUTES` | `60` | How often the plan is read (15 at least) |
 | `DATA_DIR` | `./data` | Where `training.db` lives |
-| `APP_PASSWORD` | | Password-protects the app (login screen). Set it for any public deployment |
+| `APP_PASSWORD` | | Protects owner access and private APIs. Set it for any public deployment |
 | `API_URL`, `CORS_ORIGINS` | | Only for a frontend calling the API cross-origin without a proxy |
 | `VITE_MAP_TILES_LIGHT`, `VITE_MAP_TILES_DARK` | Esri grey canvas | Build time: Leaflet tile URL templates for the maps in each theme, e.g. a provider you have a key for. The default needs no key |
 | `VITE_MAP_ATTRIBUTION` | | Build time: the attribution your tile provider requires |

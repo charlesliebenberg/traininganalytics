@@ -5,6 +5,8 @@ import { gunzipSync } from 'node:zlib';
 import { readFamily, type Family } from '../shared/family';
 import { q, transaction } from './db';
 
+export const LIEBENBERG_EDITION = 'f5f1ccec446abdfdfbd81686c5c36b86327c22363461b9f894b9f5e789b522e2';
+
 // One release only. The package contains changed fields by position only.
 // The exact normalised prior revision (including its random file IDs) is required to
 // open it. This keeps the text out of public diffs. Anyone with that revision can
@@ -50,7 +52,7 @@ export function applyFamilyEdition() {
       certificate.description = certificate.description.split('\n\n')[0]!;
       const published = readFamily(snapshot);
       if (!isDeepStrictEqual(snapshot, published)) throw new Error('Invalid public edition');
-      q.run('INSERT INTO family_public (link_hash, data) VALUES (?, ?)', 'f5f1ccec446abdfdfbd81686c5c36b86327c22363461b9f894b9f5e789b522e2', JSON.stringify(published));
+      q.run('INSERT INTO family_public (link_hash, data) VALUES (?, ?)', LIEBENBERG_EDITION, JSON.stringify(published));
       return true;
     });
   } catch {
