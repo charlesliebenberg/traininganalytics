@@ -1,6 +1,6 @@
-import { StrictMode, lazy, useEffect, type ReactNode } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
 import { http, queryClient, setUnauthorizedHandler, useApi } from './lib/api';
@@ -8,7 +8,7 @@ import { Login } from './pages/Login';
 import { ThemeContext, useThemeState } from './lib/theme';
 import { RangeProvider } from './lib/range';
 import { setUnits } from './lib/format';
-import { Layout } from './components/Layout';
+import { Layout, PageErrorBoundary } from './components/Layout';
 import { Button, Empty, Spinner } from './components/ui';
 import { Toaster } from './lib/toast';
 import type { Preferences } from '../shared/types';
@@ -21,6 +21,8 @@ const Activities = page('Activities', () => import('./pages/Activities'));
 const ActivityDetail = page('ActivityDetail', () => import('./pages/ActivityDetail'));
 const Workouts = page('Workouts', () => import('./pages/Workouts'));
 const Settings = page('Settings', () => import('./pages/Settings'));
+const Start = page('Start', () => import('./pages/Start'));
+const Family = page('Family', () => import('./pages/family/Family'));
 
 /**
  * The pages the app used to have, sent to where they live now — so bookmarks, old links and
@@ -90,10 +92,14 @@ function Root() {
         <RangeProvider>
           <BrowserRouter>
             <AuthGate>
-            <Prefs>
               <Routes>
-                <Route element={<Layout />}>
-                  <Route index element={<Today />} />
+                <Route element={<PageErrorBoundary resetKey=""><Suspense fallback={<Spinner />}><Outlet /></Suspense></PageErrorBoundary>}>
+                  <Route index element={<Start />} />
+                  <Route path="family" element={<Family />} />
+                  <Route path="family/:view" element={<Family />} />
+                </Route>
+                <Route element={<Prefs><Layout /></Prefs>}>
+                  <Route path="today" element={<Today />} />
                   <Route path="season" element={<Season />} />
                   <Route path="season/year" element={<Season />} />
                   <Route path="season/form" element={<Season />} />
@@ -116,10 +122,9 @@ function Root() {
                   <Route path="trainerroad" element={<Moved to={() => '/performance/trainerroad'} />} />
                   <Route path="map" element={<Moved to={() => '/activities?view=map'} />} />
                   <Route path="workouts" element={<Moved to={(q) => withQ('/season/workouts', q, { planned: 'planned', template: 'template' })} />} />
-                  <Route path="*" element={<Empty title="Page not found"><Link className="text-accent underline" to="/">Back to today</Link></Empty>} />
+                  <Route path="*" element={<Empty title="Page not found"><Link className="text-accent underline" to="/today">Back to today</Link></Empty>} />
                 </Route>
               </Routes>
-            </Prefs>
             </AuthGate>
           </BrowserRouter>
           <Toaster />

@@ -1,4 +1,4 @@
-import { CalendarRange, Gauge, ListOrdered, Settings, Sunrise, type LucideIcon } from 'lucide-react';
+import { CalendarRange, Gauge, ListOrdered, Network, Settings, Sunrise, type LucideIcon } from 'lucide-react';
 
 /**
  * The app is four places, not a list of pages:
@@ -19,7 +19,7 @@ export interface Space {
 }
 
 export const SPACES: Space[] = [
-  { to: '/', label: 'Today', icon: Sunrise, blurb: 'How you are and what to do now', match: (p) => p === '/' },
+  { to: '/today', label: 'Today', icon: Sunrise, blurb: 'How you are and what to do now', match: (p) => p === '/today' },
   { to: '/season', label: 'Season', icon: CalendarRange, blurb: 'Your weeks behind and ahead, and where they lead', match: (p) => p.startsWith('/season') },
   { to: '/performance', label: 'Performance', icon: Gauge, blurb: 'What you can do and how it’s changing', match: (p) => p.startsWith('/performance') },
   { to: '/activities', label: 'Activities', icon: ListOrdered, blurb: 'Everything you’ve done, as a list or a map', match: (p) => p.startsWith('/activities') },
@@ -40,7 +40,7 @@ export interface Destination {
 }
 
 export const DESTINATIONS: Destination[] = [
-  { to: '/', label: 'Today', hint: 'Today', keywords: 'home dashboard today call readiness sleep hrv', icon: Sunrise },
+  { to: '/today', label: 'Today', hint: 'Today', keywords: 'home dashboard today call readiness sleep hrv', icon: Sunrise },
   { to: '/season', label: 'Season', hint: 'Weeks, TrainerRoad’s plan, race day', keywords: 'timeline calendar journal weeks review plan forecast race taper fitness form pmc ctl atl tsb trainerroad', icon: CalendarRange },
   { to: '/season/form', label: 'Fitness, fatigue & form (PMC)', hint: 'Season', keywords: 'pmc performance management chart ctl atl tsb fitness fatigue form ramp projection consistency score', icon: CalendarRange },
   { to: '/season/year', label: 'The year', hint: 'Season', keywords: 'volume trends heatmap year over year polarization load calendar', icon: CalendarRange },
@@ -56,12 +56,13 @@ export const DESTINATIONS: Destination[] = [
   { to: '/performance/trainerroad', label: 'TrainerRoad', hint: 'Performance', keywords: 'tr ai ftp detection progression levels survey', icon: Gauge },
   { to: '/activities', label: 'Activities', hint: 'All of them', keywords: 'rides runs swims list', icon: ListOrdered },
   { to: '/activities?view=map', label: 'Map', hint: 'Activities', keywords: 'heatmap routes gps', icon: ListOrdered },
+  { to: '/family', label: 'Family tree', hint: 'Its own place', keywords: 'ancestry ancestors genealogy relatives history', icon: Network },
   { to: '/settings', label: 'Settings', hint: 'Connections, athlete, data', keywords: 'strava eight sleep trainerroad import preferences units zones', icon: Settings },
 ];
 
 /** The title for a path's tab, or null for a path that sets its own (an activity). */
 export function pageTitle(pathname: string): string | null {
-  if (pathname === '/') return null;
+  if (pathname === '/today') return null;
   if (pathname.startsWith('/activities/')) return null;
   if (pathname.startsWith('/season/workouts')) return 'Workout builder';
   return [...SPACES, SETTINGS].find((s) => s.match(pathname))?.label ?? null;
