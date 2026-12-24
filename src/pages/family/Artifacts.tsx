@@ -18,14 +18,14 @@ export function Artifacts() {
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
         <FileText className="h-7 w-7 text-muted" />
-        <h2 className="serif text-[26px]">No documents yet</h2>
-        <p className="max-w-sm text-[13.5px] text-ink-2">Photograph a letter, a certificate or an old portrait and add it here.</p>
-        <button type="button" onClick={() => edit({ kind: 'artifact', id: null })} className="h-10 rounded-full bg-inverse px-5 text-[13px] text-inverse-ink">Add a document</button>
+        <h2 className="serif text-[26px]">No records yet</h2>
+        <p className="max-w-sm text-[13.5px] text-ink-2">Add a photo, scan a certificate or type out a letter.</p>
+        <button type="button" onClick={() => edit({ kind: 'artifact', id: null })} className="h-10 rounded-full bg-inverse px-5 text-[13px] text-inverse-ink">Add a record</button>
       </div>
     );
   return (
     <>
-      <div className="no-print absolute top-4 left-1/2 z-20 -translate-x-1/2 max-sm:top-[68px]"><Segmented className="!rounded-full" value={mode} onChange={setMode} options={[{ value: 'gallery', label: 'Gallery' }, { value: 'index', label: 'Index' }]} /></div>
+      <div className="no-print absolute top-4 left-1/2 z-20 -translate-x-1/2 max-sm:top-[68px]"><Segmented className="!rounded-full" value={mode} onChange={setMode} options={[{ value: 'gallery', label: 'Gallery' }, { value: 'index', label: 'List' }]} /></div>
       {mode === 'gallery' ? <Gallery items={items} /> : (
         <div className="absolute inset-0 overflow-y-auto px-5 pt-32 pb-36 sm:pt-24">
           <ul className="mx-auto max-w-3xl divide-y divide-line">
@@ -209,9 +209,9 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
       <header className="flex h-14 shrink-0 items-center px-4 md:px-5">
         <span className="tnum font-mono text-[12px] text-[#a3a39a]">{pad(i + 1)} <span className="opacity-50">/</span> {pad(items.length)}</span>
         <div className="ml-auto flex gap-1">
-          {beside && <button type="button" className="mr-1 h-9 rounded-full bg-white/10 px-4 text-[12.5px] hover:bg-white/15" onClick={() => { setOther(null); setPart(null); }}>Stop comparing</button>}
+          {beside && <button type="button" className="mr-1 h-9 rounded-full bg-white/10 px-4 text-[12.5px] hover:bg-white/15" onClick={() => { setOther(null); setPart(null); }}>Close comparison</button>}
           <button type="button" className={darkButton} aria-label="Edit" onClick={() => edit({ kind: 'artifact', id: a.id })}><Pencil className="h-4 w-4" /></button>
-          <button type="button" className={clsx(darkButton, info && 'bg-white/10 text-white')} aria-label="About this document" aria-pressed={info} onClick={() => setInfo((v) => !v)}><Info className="h-4 w-4" /></button>
+          <button type="button" className={clsx(darkButton, info && 'bg-white/10 text-white')} aria-label="Record details" aria-pressed={info} onClick={() => setInfo((v) => !v)}><Info className="h-4 w-4" /></button>
           <button type="button" className={darkButton} aria-label="Close" onClick={() => openArtifact(null)}><X className="h-4 w-4" /></button>
         </div>
       </header>
@@ -229,19 +229,19 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
           )}
           {items.length > 1 && !beside && !marking && (
             <>
-              <button type="button" className={clsx(darkButton, 'absolute top-1/2 left-2 -translate-y-1/2 bg-black/40')} aria-label="Previous document" onClick={() => go(-1)}><ChevronLeft className="h-5 w-5" /></button>
-              <button type="button" className={clsx(darkButton, 'absolute top-1/2 right-2 -translate-y-1/2 bg-black/40')} aria-label="Next document" onClick={() => go(1)}><ChevronRight className="h-5 w-5" /></button>
+              <button type="button" className={clsx(darkButton, 'absolute top-1/2 left-2 -translate-y-1/2 bg-black/40')} aria-label="Previous record" onClick={() => go(-1)}><ChevronLeft className="h-5 w-5" /></button>
+              <button type="button" className={clsx(darkButton, 'absolute top-1/2 right-2 -translate-y-1/2 bg-black/40')} aria-label="Next record" onClick={() => go(1)}><ChevronRight className="h-5 w-5" /></button>
             </>
           )}
           {!beside && (marking || part) && (
             <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-[#262622] py-2 pr-2 pl-4 text-[13px] shadow-lg">
-              {marking === 'draw' ? <p className="flex-1 py-1.5">Drag a box over the part to mark.</p> : marking ? (
+              {marking === 'draw' ? <p className="flex-1 py-1.5">Drag a box around the detail you want to label.</p> : marking ? (
                 <form className="flex flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void saveMark(); }}>
-                  <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} placeholder="What is it?" aria-label="Name of this part" className="h-9 min-w-0 flex-1 bg-transparent text-[16px] outline-none sm:text-[13px]" />
+                  <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} placeholder="Enter a label" aria-label="Label for the selected area" className="h-9 min-w-0 flex-1 bg-transparent text-[16px] outline-none sm:text-[13px]" />
                   <button type="submit" disabled={!label.trim()} className="h-9 rounded-full bg-[#ecebe4] px-4 text-[12.5px] font-medium text-[#1a1b17] disabled:opacity-50">Save</button>
                 </form>
               ) : <p className="min-w-0 flex-1 py-1"><b className="font-medium">{part!.label}</b>{part!.note && <span className="block leading-[18px] text-[#b9b9b2]">{part!.note}</span>}</p>}
-              <button type="button" className={darkButton} aria-label={marking ? 'Cancel' : 'Show the whole document'} onClick={() => (marking ? setMarking(null) : setPart(null))}><X className="h-4 w-4" /></button>
+              <button type="button" className={darkButton} aria-label={marking ? 'Cancel' : 'Show full image'} onClick={() => (marking ? setMarking(null) : setPart(null))}><X className="h-4 w-4" /></button>
             </div>
           )}
         </div>
@@ -255,17 +255,17 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
                 {a.regions.map((r) => (
                   <div key={r.id} className={clsx('flex items-center rounded-lg', part?.id === r.id ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10')}>
                     <button type="button" aria-pressed={part?.id === r.id} onClick={() => look(r)} className={row}><Crosshair className="h-3.5 w-3.5 shrink-0 text-[#a3a39a]" />{r.label}</button>
-                    {part?.id === r.id && <button type="button" aria-label={`Remove the mark “${r.label}”`} onClick={() => { if (confirm(`Remove the mark “${r.label}”?`)) void unmark(r.id); }} className={darkButton}><Trash2 className="h-3.5 w-3.5" /></button>}
+                    {part?.id === r.id && <button type="button" aria-label={`Remove the label “${r.label}”`} onClick={() => { if (confirm(`Remove the label “${r.label}”?`)) void unmark(r.id); }} className={darkButton}><Trash2 className="h-3.5 w-3.5" /></button>}
                   </div>
                 ))}
                 {a.compare.map((c) => <button key={c.artifactId} type="button" aria-pressed={beside?.id === c.artifactId} onClick={() => { const off = beside?.id === c.artifactId; setPart(off ? null : (a.regions.find((r) => r.id === c.here) ?? null)); setMarking(null); setOther(off ? null : c); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, beside?.id === c.artifactId ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10')}><Columns2 className="h-3.5 w-3.5 shrink-0 text-[#a3a39a]" /><span><span className="text-[#a3a39a]">Compare · </span>{c.label}</span></button>)}
-                {a.image && !beside && <button type="button" onClick={() => { setPart(null); setMarking('draw'); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, 'text-[#a3a39a] hover:bg-white/5 hover:text-white')}><SquareDashed className="h-3.5 w-3.5 shrink-0" />Mark a part</button>}
+                {a.image && !beside && <button type="button" onClick={() => { setPart(null); setMarking('draw'); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, 'text-[#a3a39a] hover:bg-white/5 hover:text-white')}><SquareDashed className="h-3.5 w-3.5 shrink-0" />Label a detail</button>}
               </div>
             )}
             {(a.image || a.translation) && a.text && (
               <div className="mt-6 border-t border-white/10 pt-4">
-                <div className="flex items-center gap-1 text-[12px]" role="group" aria-label="Text">
-                  {a.translation ? ([['Original', false], ['English', true]] as const).map(([t, v]) => <button key={t} type="button" aria-pressed={english === v} onClick={() => setEnglish(v)} className={clsx('h-8 rounded-full px-3', english === v ? 'bg-white/15' : 'text-[#a3a39a] hover:text-white')}>{t}</button>) : <h3 className="text-[#a3a39a]">Text</h3>}
+                <div className="flex items-center gap-1 text-[12px]" role="group" aria-label="Record text">
+                  {a.translation ? ([['Original', false], ['English', true]] as const).map(([t, v]) => <button key={t} type="button" aria-pressed={english === v} onClick={() => setEnglish(v)} className={clsx('h-8 rounded-full px-3', english === v ? 'bg-white/15' : 'text-[#a3a39a] hover:text-white')}>{t}</button>) : <h3 className="text-[#a3a39a]">Original text</h3>}
                 </div>
                 <p className="serif mt-2.5 text-[15px] leading-6 whitespace-pre-line text-[#dcdbd2]">{words}</p>
               </div>
@@ -279,7 +279,7 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
             )}
             {a.personIds.length > 0 && (
               <div className="mt-6 border-t border-white/10 pt-4">
-                <h3 className="serif text-[18px]">Linked people</h3>
+                <h3 className="serif text-[18px]">People in this record</h3>
                 {a.personIds.map((id) => person(id)).map((p) => p && (
                   <button key={p.id} type="button" onClick={() => openPerson(p.id)} className="-mx-2 mt-1 flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left text-[13px] hover:bg-white/5"><Avatar person={p} size={30} />{p.name}</button>
                 ))}
@@ -296,7 +296,7 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
         {zoom && (
           <div className="hidden items-center sm:flex">
             <button type="button" className={darkButton} aria-label="Zoom out" onClick={() => zoom.by(1 / 1.4)}><Minus className="h-4 w-4" /></button>
-            <button type="button" className="tnum w-12 text-center text-[12px] text-[#b9b9b2] hover:text-white" onClick={() => (part ? setPart(null) : zoom.whole())} title="Show it whole">{Math.round(zoom.k * 100)}%</button>
+            <button type="button" className="tnum w-12 text-center text-[12px] text-[#b9b9b2] hover:text-white" onClick={() => (part ? setPart(null) : zoom.whole())} title="Fit to screen">{Math.round(zoom.k * 100)}%</button>
             <button type="button" className={darkButton} aria-label="Zoom in" onClick={() => zoom.by(1.4)}><Plus className="h-4 w-4" /></button>
           </div>
         )}
@@ -309,5 +309,5 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
 function Caption({ artifact: a, onOpen }: { artifact: Artifact; onOpen?: () => void }) {
   const text = [a.title, showDate(a.date)].filter(Boolean).join(' · ');
   const c = 'absolute top-2 left-1/2 z-10 max-w-[90%] -translate-x-1/2 truncate rounded-full bg-black/70 px-3.5 py-1.5 text-[12px]';
-  return onOpen ? <button type="button" onClick={onOpen} title="Open this document" className={clsx(c, 'hover:bg-black')}>{text}</button> : <p className={c}>{text}</p>;
+  return onOpen ? <button type="button" onClick={onOpen} title="Open record" className={clsx(c, 'hover:bg-black')}>{text}</button> : <p className={c}>{text}</p>;
 }

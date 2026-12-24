@@ -83,7 +83,7 @@ export function ZoomPill({ k, onZoom, onFit, className }: { k: number; onZoom: (
         <span className="tnum w-10 text-center text-[12px]">{Math.round(k * 100)}%</span>
         <button type="button" className={b} aria-label="Zoom in" onClick={() => onZoom(1.35)}><Plus className="h-4 w-4" /></button>
       </div>
-      <button type="button" className={clsx('pill', b)} aria-label="Show everything" title="Show everything" onClick={onFit}><Maximize className="h-4 w-4" /></button>
+      <button type="button" className={clsx('pill', b)} aria-label="Fit to screen" title="Fit to screen" onClick={onFit}><Maximize className="h-4 w-4" /></button>
     </div>
   );
 }

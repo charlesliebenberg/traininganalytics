@@ -8,7 +8,7 @@ import { toast } from '../../lib/toast';
 
 const area = 'w-full rounded-[10px] border border-line bg-surface px-3 py-2 text-[13px] leading-5 text-ink shadow-sm focus:border-accent focus:outline-none max-md:text-[16px]';
 const input = 'w-full max-md:text-[16px]';
-const HINT = '1910, 1910-10-11, or c. 1910';
+const HINT = '1910, 1910-10-11 or c. 1910';
 const newId = () => crypto.randomUUID();
 const dateOk = (...d: (string | null)[]) => d.every((x) => !x || isDate(x));
 
@@ -47,7 +47,7 @@ function Form({ title, onSave, onDelete, children }: { title: string; onSave: ()
   );
 }
 const badDate = () => {
-  toast(`Dates look like ${HINT}`, 'error');
+  toast(`Enter a year or date, such as ${HINT}.`, 'error');
   return false;
 };
 
@@ -60,7 +60,7 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
         {ids.map((id) => <button key={id} type="button" aria-label={`Remove ${person(id)?.name}`} onClick={() => onChange(ids.filter((x) => x !== id))} className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] hover:line-through">{person(id)?.name} ×</button>)}
       </div>
       <Select aria-label="Add a person" className={input} value="" onChange={(e) => e.target.value && onChange([...ids, e.target.value])}>
-        <option value="">Add someone…</option>
+        <option value="">Select a person…</option>
         {family.people.filter((p) => !ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </Select>
     </div>
@@ -101,29 +101,29 @@ function PersonForm({ editing }: { editing: Extract<Editing, { kind: 'person' }>
     return ok;
   };
   const parent = (k: 'fatherId' | 'motherId', label: string) => (
-    <Field label={label}><Select className={input} value={p[k] ?? ''} onChange={(e) => set({ [k]: e.target.value || null })}><option value="">Not known</option>{others.filter((x) => x.sex !== (k === 'fatherId' ? 'f' : 'm')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+    <Field label={label}><Select className={input} value={p[k] ?? ''} onChange={(e) => set({ [k]: e.target.value || null })}><option value="">Unknown</option>{others.filter((x) => x.sex !== (k === 'fatherId' ? 'f' : 'm')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
   );
   return (
-    <Form title={old ? `Edit ${old.name}` : child ? `Add ${child.name}’s ${editing.child!.as === 'fatherId' ? 'father' : 'mother'}` : 'Add a person'} onSave={save} onDelete={old && old.id !== family.rootId ? { ask: `Delete ${old.name} from the tree?`, run: remove } : undefined}>
+    <Form title={old ? `Edit ${old.name}` : child ? `Add ${child.name}’s ${editing.child!.as === 'fatherId' ? 'father' : 'mother'}` : 'Add a person'} onSave={save} onDelete={old && old.id !== family.rootId ? { ask: `Remove ${old.name} and their family links from the tree?`, run: remove } : undefined}>
       <Field label="Name"><Input autoFocus required className={input} value={p.name} onChange={(e) => set({ name: e.target.value })} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Born" hint={HINT}><Input className={input} value={p.born ?? ''} onChange={(e) => set({ born: e.target.value.trimStart() || null })} /></Field>
-        <Field label="Died"><Input className={input} value={p.died ?? ''} onChange={(e) => set({ died: e.target.value.trimStart() || null })} /></Field>
-        <Field label="Sex"><Select className={input} value={p.sex ?? ''} onChange={(e) => set({ sex: (e.target.value || null) as Person['sex'] })}><option value="">Not known</option><option value="f">Female</option><option value="m">Male</option></Select></Field>
-        <Field label="How it’s known"><Select className={input} value={p.standing} onChange={(e) => set({ standing: e.target.value as Standing })}><option value="family">Told by the family</option><option value="sourced">In a source</option><option value="likely">Likely, not proven</option><option value="unknown">Name not known</option></Select></Field>
+        <Field label="Birth date" hint={HINT}><Input className={input} value={p.born ?? ''} onChange={(e) => set({ born: e.target.value.trimStart() || null })} /></Field>
+        <Field label="Death date"><Input className={input} value={p.died ?? ''} onChange={(e) => set({ died: e.target.value.trimStart() || null })} /></Field>
+        <Field label="Sex"><Select className={input} value={p.sex ?? ''} onChange={(e) => set({ sex: (e.target.value || null) as Person['sex'] })}><option value="">Unknown</option><option value="f">Female</option><option value="m">Male</option></Select></Field>
+        <Field label="Evidence"><Select className={input} value={p.standing} onChange={(e) => set({ standing: e.target.value as Standing })}><option value="family">Family account</option><option value="sourced">Documented</option><option value="likely">Possible match</option><option value="unknown">Name unknown</option></Select></Field>
         {parent('fatherId', 'Father')}
         {parent('motherId', 'Mother')}
       </div>
-      {!old && !editing.child && family.people.length > 0 && <Field label="Parent of" hint="Leave empty if you set their own parents above"><Select className={input} value={childOf} onChange={(e) => setChildOf(e.target.value)}><option value="">No one yet</option>{family.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>}
-      <Field label="Story"><textarea rows={5} className={area} value={p.story} onChange={(e) => set({ story: e.target.value })} /></Field>
-      <Field label="Notes"><textarea rows={3} className={area} value={p.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+      {!old && !editing.child && family.people.length > 0 && <Field label="Parent of" hint="Choose a child to link to this parent"><Select className={input} value={childOf} onChange={(e) => setChildOf(e.target.value)}><option value="">Select a child…</option>{family.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>}
+      <Field label="Biography"><textarea rows={5} className={area} value={p.story} onChange={(e) => set({ story: e.target.value })} /></Field>
+      <Field label="Research notes"><textarea rows={3} className={area} value={p.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
       <div className="flex flex-col gap-2">
         <span className="text-xs font-medium text-ink-2">Sources</span>
         {p.sources.map((s, i) => (
           <div key={i} className="grid gap-1.5 rounded-xl bg-surface-2 p-2.5">
             <Input aria-label="Source" placeholder="Source" className={input} value={s.title} onChange={(e) => source(i, { title: e.target.value })} />
-            <Input aria-label="Link" type="url" placeholder="https://…" className={input} value={s.url ?? ''} onChange={(e) => source(i, { url: e.target.value || null })} />
-            <Input aria-label="What it says" placeholder="What it says" className={input} value={s.note ?? ''} onChange={(e) => source(i, { note: e.target.value || null })} />
+            <Input aria-label="Source link" type="url" placeholder="https://…" className={input} value={s.url ?? ''} onChange={(e) => source(i, { url: e.target.value || null })} />
+            <Input aria-label="Source note" placeholder="What does this source tell us?" className={input} value={s.note ?? ''} onChange={(e) => source(i, { note: e.target.value || null })} />
           </div>
         ))}
         <Button size="sm" className="self-start" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => set({ sources: [...p.sources, { title: '', url: null, note: null }] })}>Add a source</Button>
@@ -154,23 +154,23 @@ function EventForm({ editing }: { editing: Extract<Editing, { kind: 'event' }> }
   const doc = e.artifactIds[0] ?? '';
   return (
     <Form title={old ? 'Edit event' : 'Add an event'} onSave={save} onDelete={old && { ask: `Delete “${old.title}”?`, run: () => change((d) => { d.events = d.events.filter((x) => x.id !== e.id); }) }}>
-      <Field label="What happened"><Input autoFocus required className={input} value={e.title} onChange={(x) => set({ title: x.target.value })} /></Field>
+      <Field label="Event title"><Input autoFocus required className={input} value={e.title} onChange={(x) => set({ title: x.target.value })} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="When" hint={HINT}><Input className={input} value={e.date ?? ''} onChange={(x) => set({ date: x.target.value.trimStart() || null })} /></Field>
-        <Field label="Where"><Select className={input} value={e.placeId ?? ''} onChange={(x) => set({ placeId: x.target.value || null })}><option value="">Not known</option>{[...family.places].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">New place…</option></Select></Field>
+        <Field label="Date" hint={HINT}><Input className={input} value={e.date ?? ''} onChange={(x) => set({ date: x.target.value.trimStart() || null })} /></Field>
+        <Field label="Place"><Select className={input} value={e.placeId ?? ''} onChange={(x) => set({ placeId: x.target.value || null })}><option value="">Unknown</option>{[...family.places].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">Add a place…</option></Select></Field>
       </div>
       {e.placeId === 'new' && (
         <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-2 p-3">
           <Field label="Place"><Input required className={input} value={place.name} onChange={(x) => setPlace({ ...place, name: x.target.value })} /></Field>
           <Field label="Region or country"><Input className={input} value={place.region} onChange={(x) => setPlace({ ...place, region: x.target.value })} /></Field>
-          <Field label="Latitude" hint="South is negative"><Input required type="number" step="any" min={-90} max={90} className={input} value={place.lat} onChange={(x) => setPlace({ ...place, lat: x.target.value })} /></Field>
-          <Field label="Longitude" hint="West is negative"><Input required type="number" step="any" min={-180} max={180} className={input} value={place.lng} onChange={(x) => setPlace({ ...place, lng: x.target.value })} /></Field>
+          <Field label="Latitude" hint="Use a minus sign for south"><Input required type="number" step="any" min={-90} max={90} className={input} value={place.lat} onChange={(x) => setPlace({ ...place, lat: x.target.value })} /></Field>
+          <Field label="Longitude" hint="Use a minus sign for west"><Input required type="number" step="any" min={-180} max={180} className={input} value={place.lng} onChange={(x) => setPlace({ ...place, lng: x.target.value })} /></Field>
         </div>
       )}
-      <Field label="The story of it"><textarea rows={5} className={area} value={e.text} onChange={(x) => set({ text: x.target.value })} /></Field>
+      <Field label="Details"><textarea rows={5} className={area} value={e.text} onChange={(x) => set({ text: x.target.value })} /></Field>
       <PeoplePicker ids={e.personIds} onChange={(personIds) => set({ personIds })} />
-      <Field label="Document"><Select className={input} value={doc} onChange={(x) => set({ artifactIds: [...(x.target.value ? [x.target.value] : []), ...e.artifactIds.slice(1).filter((i) => i !== x.target.value)] })}><option value="">None</option>{family.artifacts.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</Select></Field>
-      <Toggle checked={e.story} onChange={(story) => set({ story })} label="Tell it on the timeline’s Stories" />
+      <Field label="Related record"><Select className={input} value={doc} onChange={(x) => set({ artifactIds: [...(x.target.value ? [x.target.value] : []), ...e.artifactIds.slice(1).filter((i) => i !== x.target.value)] })}><option value="">None</option>{family.artifacts.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</Select></Field>
+      <Toggle checked={e.story} onChange={(story) => set({ story })} label="Feature this event on the timeline" />
     </Form>
   );
 }
@@ -198,7 +198,7 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
   const save = async () => {
     if (!dateOk(a.date)) return badDate();
     if (uploading) {
-      toast('The picture is still uploading', 'error');
+      toast('Wait for the image to finish uploading, then save.', 'error');
       return false;
     }
     const ok = await change((d) => {
@@ -219,25 +219,25 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
     return ok;
   };
   return (
-    <Form title={old ? 'Edit document' : 'Add a document'} onSave={save} onDelete={old && { ask: `Delete “${old.title}”?`, run: remove }}>
-      <Field label="Picture" hint="A photo or scan. Without one, its words are shown instead.">
+    <Form title={old ? 'Edit record' : 'Add a record'} onSave={save} onDelete={old && { ask: `Delete “${old.title}”?`, run: remove }}>
+      <Field label="Photo or scan" hint="If you leave this blank, the record opens with the text below.">
         {a.image && <img src={pictureUrl(a.image)} alt="" className="max-h-40 self-start rounded-lg" />}
         <input type="file" accept="image/*" onChange={(e) => void pick(e.target.files?.[0])} className="text-[13px] file:mr-3 file:h-9 file:rounded-[10px] file:border-0 file:bg-surface-2 file:px-3 file:text-[13px]" />
         {uploading && <span className="text-[12px] text-muted">Uploading…</span>}
       </Field>
       <Field label="Title"><Input required className={input} value={a.title} onChange={(e) => set({ title: e.target.value })} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Kind" hint="“Portrait” is used as their picture"><Input className={input} list="artifact-kinds" value={a.kind} onChange={(e) => set({ kind: e.target.value })} /></Field>
+        <Field label="Type" hint="Choose “Portrait” for a profile photo."><Input className={input} list="artifact-kinds" value={a.kind} onChange={(e) => set({ kind: e.target.value })} /></Field>
         <datalist id="artifact-kinds">{['Portrait', 'Photograph', 'Letter', 'Certificate', 'Record', 'Newspaper'].map((k) => <option key={k} value={k} />)}</datalist>
         <Field label="Date" hint={HINT}><Input className={input} value={a.date ?? ''} onChange={(e) => set({ date: e.target.value.trimStart() || null })} /></Field>
       </div>
-      <Field label="About it"><textarea rows={3} className={area} value={a.description} onChange={(e) => set({ description: e.target.value })} /></Field>
-      <Field label="What it says"><textarea rows={4} className={area} value={a.text} onChange={(e) => set({ text: e.target.value })} /></Field>
-      <Field label="In English" hint="If it’s in another language"><textarea rows={3} className={area} value={a.translation} onChange={(e) => set({ translation: e.target.value })} /></Field>
+      <Field label="Description"><textarea rows={3} className={area} value={a.description} onChange={(e) => set({ description: e.target.value })} /></Field>
+      <Field label="Original text"><textarea rows={4} className={area} value={a.text} onChange={(e) => set({ text: e.target.value })} /></Field>
+      <Field label="English translation"><textarea rows={3} className={area} value={a.translation} onChange={(e) => set({ translation: e.target.value })} /></Field>
       <PeoplePicker ids={a.personIds} onChange={(personIds) => set({ personIds })} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Source"><Input className={input} value={a.source?.title ?? ''} onChange={(e) => source({ title: e.target.value })} /></Field>
-        <Field label="Link"><Input type="url" className={input} value={a.source?.url ?? ''} onChange={(e) => source({ url: e.target.value || null })} /></Field>
+        <Field label="Source link"><Input type="url" className={input} value={a.source?.url ?? ''} onChange={(e) => source({ url: e.target.value || null })} /></Field>
       </div>
     </Form>
   );

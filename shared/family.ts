@@ -78,7 +78,7 @@ export const isDate = (s: string) => DATE.test(s);
  */
 export function readFamily(x: unknown): Family {
   const o = x as Record<string, unknown> | null;
-  if (!o || typeof o !== 'object' || !Array.isArray(o.people)) throw new Error('This isn’t a family tree file.');
+  if (!o || typeof o !== 'object' || !Array.isArray(o.people)) throw new Error('This isn’t a family tree file. Choose a JSON backup or update.');
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((i): i is Record<string, unknown> => !!i && typeof i === 'object') : []);
   const str = (v: unknown, max = 20_000) => (typeof v === 'string' ? v.slice(0, max) : '');
   const orNull = (v: unknown) => str(v).trim() || null;
@@ -91,7 +91,7 @@ export function readFamily(x: unknown): Family {
   const unique = <T extends { id: string }>(items: T[], what: string) => {
     const seen = new Set<string>();
     for (const i of items) {
-      if (!i.id || seen.has(i.id)) throw new Error(`Every ${what} needs an id of its own${i.id ? ` (“${i.id}” is used twice)` : ''}.`);
+      if (!i.id || seen.has(i.id)) throw new Error(`Every ${what} needs a unique ID.${i.id ? ` The ID “${i.id}” is used twice.` : ''}`);
       seen.add(i.id);
     }
     return items;
