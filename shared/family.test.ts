@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { ancestorName, ancestorSlots, byDate, initials, lifespan, pathsToRoot, readFamily, relationship, relatives, showDate } from './family';
+
+// an invented family
+const tree = () =>
+  readFamily({
+    title: 'The Examples',
+    rootId: 'me',
+    people: [
+      { id: 'me', name: 'Ada Example', sex: 'f', fatherId: 'dad', motherId: 'mum' },
+      { id: 'dad', name: 'Bob Example', sex: 'm', fatherId: 'gf' },
+      { id: 'mum', name: 'Cat Sample', sex: 'f' },
+      { id: 'gf', name: 'Dan Example', sex: 'm', born: '1901-02-03', died: 'c. 1980', motherId: 'ggm' },
+      { id: 'ggm', name: 'Eve Pattern', sex: 'f' },
+      { id: 'unc', name: 'Fred Example', sex: 'm', fatherId: 'gf' },
+    ],
+  });
+
+describe('family tree', () => {
+  it('numbers ancestors, and leaves a slot for the parent not yet known', () => {
+    const s = ancestorSlots(tree(), 1);
+    expect(s.get(1)!.person!.id).toBe('me');
+    expect(s.get(4)!.person!.id).toBe('gf');
+    expect(s.get(5)).toMatchObject({ person: null, childId: 'dad' });
+    expect(s.get(9)!.person!.id).toBe('ggm');
+    expect(s.has(6)).toBe(false);
+    expect(ancestorSlots(tree(), 2).get(6)).toMatchObject({ person: null, childId: 'mum' });
+  });
+  it('names relationships', () => {
+    const f = tree();
+    const rel = (id: string) => relationship(f, f.people.find((p) => p.id === id)!);
+    expect(['me', 'mum', 'gf', 'ggm', 'unc'].map(rel)).toEqual(['You', 'Mother', 'Grandfather', 'Great-grandmother', 'Uncle']);
+    expect(ancestorName(4, 'm')).toBe('2nd great-grandfather');
+    expect(ancestorName(13, 'f')).toBe('11th great-grandmother');
+    expect(pathsToRoot(f, 'ggm').map((l) => l.map((p) => p.id))).toEqual([['ggm', 'gf', 'dad', 'me']]);
+    expect(relatives(f, f.people[1]!)).toMatchObject({ partners: [{ id: 'mum' }], children: [{ id: 'me' }], siblings: [{ id: 'unc' }] });
+  });
+  it('shows dates as precisely as they are known', () => {
+    expect(['1910-10-11', '1910-10', 'c. 1854', null].map(showDate)).toEqual(['11 Oct 1910', 'Oct 1910', 'c. 1854', '']);
+    expect(lifespan({ born: '1901-02-03', died: 'c. 1980' })).toBe('1901 – c. 1980');
+    expect([null, '1900-05-01', 'c. 1900', '1899'].sort(byDate)).toEqual(['1899', 'c. 1900', '1900-05-01', null]);
+    expect(initials('Ada van der Example')).toBe('AE');
+  });
+  it('reads only what fits: broken links go, and only web links are links', () => {
+    const f = readFamily({
+      people: [{ id: 'a', name: 'A', born: 'long ago', fatherId: 'nobody', sources: [{ title: 'x', url: 'javascript:alert(1)' }] }],
+      events: [{ id: 'e', title: 't', personIds: ['a', 'nobody'], placeId: 'nowhere' }],
+      places: [{ id: 'p', name: 'Off the map', lat: 200, lng: 0 }],
+    });
+    expect(f.people[0]).toMatchObject({ born: null, fatherId: null, sources: [{ title: 'x', url: null }] });
+    expect(f.events[0]).toMatchObject({ personIds: ['a'], placeId: null });
+    expect(f.places).toEqual([]);
+  });
+  it('refuses what cannot be a family', () => {
+    expect(() => readFamily({ hello: 1 })).toThrow('isn’t a family tree');
+    expect(() => readFamily({ people: [{ id: 'a', name: 'A', fatherId: 'b' }, { id: 'b', name: 'B', fatherId: 'a' }] })).toThrow('own ancestor');
+    expect(() => readFamily({ people: [{ id: 'a' }, { id: 'a' }] })).toThrow('used twice');
+  });
+});

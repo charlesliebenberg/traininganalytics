@@ -14,6 +14,16 @@ Requires Node.js ≥ 22.13. SQLite is built in (`node:sqlite`), so there is noth
 
 ## What's inside
 
+The site opens on a choice of two: **Training Analytics** (`/today`) and the **Family tree** (`/family`).
+
+### Family tree
+
+One family in five views: a **tree** (a fan chart coloured by grandparent, or a pedigree; drag, pinch or scroll to move over it), the **artifacts** laid out as on a table, each opening in a dark viewer with its source and the people in it, a **timeline** of stories or of every event, **places** on a map drawn from outlines kept with the app, and a written **summary** in chapters. Choosing a person opens their story, family, sources and notes beside any view; ⌘K finds people, places and documents. People, events and documents (with photos) are added and edited in the app, and a dashed place in the tree adds the missing parent. How each person is known (a source, the family's word, a likely match) is kept and shown.
+
+The family itself is data, not code: it lives in the database behind the app's password. Import and export it as one JSON file from the **Family Tree** menu. The last 50 saved versions are kept in the `family` table.
+
+### Training
+
 Four places, not a list of pages — **Today**, **Season**, **Performance** and **Activities** — with Settings in the profile menu. Anything in them (a ride, a day, a week, a race, a planned workout) opens in the **inspector**, a panel beside the page (a sheet on a phone), so looking at something never loses your place; the URL holds it (`?i=a:1361`), so it can be linked to, and Back closes it. **Where you stand** — form with its zone, fitness, the race ahead — sits at the top of every page and opens to the numbers behind it.
 
 | Place | What's there |

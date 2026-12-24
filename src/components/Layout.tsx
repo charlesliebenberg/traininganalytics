@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import clsx from 'clsx';
-import { RefreshCw, Sun, Moon, Monitor, LogOut, Search, AlertTriangle, Settings as SettingsIcon } from 'lucide-react';
+import { RefreshCw, Sun, Moon, Monitor, LogOut, Search, AlertTriangle, Network, Settings as SettingsIcon } from 'lucide-react';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from 'react';
 import { formatDistanceToNowStrict, parseISO } from 'date-fns';
 import { http, useApi, useAction } from '../lib/api';
@@ -114,6 +114,10 @@ function ProfileMenu() {
           <SettingsIcon className="h-4 w-4 text-muted" />
           Settings
         </Link>
+        <Link to="/family" role="menuitem" className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <Network className="h-4 w-4 text-muted" />
+          Family tree
+        </Link>
       </div>
       <div className="mt-1.5 border-t border-line px-1 pt-2.5 pb-1">
         <div className="mb-1.5 px-1.5 text-[11px] text-muted">Appearance</div>
@@ -145,7 +149,7 @@ function TopBar({ onSearch }: { onSearch: () => void }) {
   return (
     <header className="z-[900] shrink-0 border-b border-line bg-surface">
       <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-1.5 px-3 sm:px-5">
-        <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-xl pr-2" aria-label={`${APP_NAME}: Today`}>
+        <Link to="/today" className="flex shrink-0 items-center gap-2.5 rounded-xl pr-2" aria-label={`${APP_NAME}: Today`}>
           <Logo />
           <span className="hidden text-[14.5px] font-semibold tracking-[-0.01em] xl:block">{APP_NAME}</span>
         </Link>
@@ -206,7 +210,7 @@ function TabBar() {
  * to go elsewhere — rather than a blank screen. After a deploy, a page's code may no longer be
  * on the server; that one asks for a reload.
  */
-class PageErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
+export class PageErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -301,7 +305,7 @@ function useGoKeys() {
       }
       if (Date.now() - armed > 1200) return;
       armed = 0;
-      const to = { t: '/', s: '/season', p: '/performance', a: '/activities' }[k];
+      const to = { t: '/today', s: '/season', p: '/performance', a: '/activities' }[k];
       if (to) {
         e.preventDefault();
         nav(to);

@@ -1,0 +1,262 @@
+/**
+ * A family tree: people linked to their parents, what happened to them and where, the documents
+ * that say so, and the story they make. The whole tree is one document, saved as a whole.
+ * It belongs to the person who runs the app and is never part of its code.
+ */
+export type Sex = 'm' | 'f' | null;
+/** How we know: told by the family, in a published source, a likely match, or not known yet. */
+export type Standing = 'family' | 'sourced' | 'likely' | 'unknown';
+
+export interface Source { title: string; url: string | null; note: string | null }
+export interface Person {
+  id: string;
+  name: string;
+  sex: Sex;
+  /** 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', with an optional 'c. ' in front */
+  born: string | null;
+  died: string | null;
+  fatherId: string | null;
+  motherId: string | null;
+  standing: Standing;
+  story: string;
+  notes: string;
+  sources: Source[];
+}
+export interface FamilyEvent {
+  id: string;
+  date: string | null;
+  title: string;
+  text: string;
+  placeId: string | null;
+  personIds: string[];
+  artifactIds: string[];
+  /** told on the timeline, rather than only listed among all events */
+  story: boolean;
+}
+export interface Artifact {
+  id: string;
+  title: string;
+  date: string | null;
+  kind: string;
+  description: string;
+  /** what the document says, word for word */
+  text: string;
+  source: Source | null;
+  personIds: string[];
+  /** a stored picture's id, or in an exported file the picture itself as a data: URL */
+  image: string | null;
+}
+export interface Place { id: string; name: string; region: string; lat: number; lng: number }
+/** Text in paragraphs; *italics*, and [[personId|words]] for a link to someone. */
+export interface Chapter { id: string; line: string; year: string; title: string; body: string }
+export interface Family {
+  title: string;
+  rootId: string | null;
+  people: Person[];
+  events: FamilyEvent[];
+  artifacts: Artifact[];
+  places: Place[];
+  chapters: Chapter[];
+}
+
+export const emptyFamily = (): Family => ({ title: 'Family Tree', rootId: null, people: [], events: [], artifacts: [], places: [], chapters: [] });
+
+const DATE = /^(c\. )?\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/;
+export const isDate = (s: string) => DATE.test(s);
+
+/**
+ * Reads a tree from outside (a file, a request), keeping what fits its shape: links to people,
+ * places and documents that aren't there are dropped, and only web links are kept as links.
+ * Throws, saying why, on something that isn't a family tree or whose people descend from themselves.
+ */
+export function readFamily(x: unknown): Family {
+  const o = x as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object' || !Array.isArray(o.people)) throw new Error('This isn’t a family tree file.');
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((i): i is Record<string, unknown> => !!i && typeof i === 'object') : []);
+  const str = (v: unknown, max = 20_000) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const orNull = (v: unknown) => str(v).trim() || null;
+  const date = (v: unknown) => (typeof v === 'string' && isDate(v) ? v : null);
+  const url = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v) ? v.slice(0, 2000) : null);
+  const source = (v: unknown): Source | null => {
+    const s = v as Record<string, unknown> | null;
+    return s && typeof s === 'object' && str(s.title) ? { title: str(s.title, 300), url: url(s.url), note: orNull(s.note) } : null;
+  };
+  const unique = <T extends { id: string }>(items: T[], what: string) => {
+    const seen = new Set<string>();
+    for (const i of items) {
+      if (!i.id || seen.has(i.id)) throw new Error(`Every ${what} needs an id of its own${i.id ? ` (“${i.id}” is used twice)` : ''}.`);
+      seen.add(i.id);
+    }
+    return items;
+  };
+
+  const people = unique(list(o.people).map((p): Person => ({
+    id: str(p.id, 80),
+    name: str(p.name, 200).trim() || 'Unknown',
+    sex: p.sex === 'm' || p.sex === 'f' ? p.sex : null,
+    born: date(p.born),
+    died: date(p.died),
+    fatherId: orNull(p.fatherId),
+    motherId: orNull(p.motherId),
+    standing: (['family', 'sourced', 'likely', 'unknown'] as const).find((s) => s === p.standing) ?? 'family',
+    story: str(p.story),
+    notes: str(p.notes),
+    sources: (Array.isArray(p.sources) ? p.sources : []).map(source).filter((s): s is Source => !!s),
+  })), 'person');
+  const known = new Set(people.map((p) => p.id));
+  for (const p of people) {
+    if (p.fatherId && !known.has(p.fatherId)) p.fatherId = null;
+    if (p.motherId && !known.has(p.motherId)) p.motherId = null;
+  }
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const state = new Map<string, 1 | 2>();
+  const visit = (id: string) => {
+    if (state.get(id) === 2) return;
+    if (state.get(id) === 1) throw new Error(`${byId.get(id)!.name} can’t be their own ancestor.`);
+    state.set(id, 1);
+    const p = byId.get(id)!;
+    if (p.fatherId) visit(p.fatherId);
+    if (p.motherId) visit(p.motherId);
+    state.set(id, 2);
+  };
+  for (const p of people) visit(p.id);
+
+  const places = unique(list(o.places).map((p): Place => ({ id: str(p.id, 80), name: str(p.name, 200), region: str(p.region, 200), lat: Number(p.lat), lng: Number(p.lng) })), 'place')
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+  const placeIds = new Set(places.map((p) => p.id));
+  const persons = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((i): i is string => known.has(i as string)))];
+  const artifacts = unique(list(o.artifacts).map((a): Artifact => ({
+    id: str(a.id, 80),
+    title: str(a.title, 300) || 'Untitled',
+    date: date(a.date),
+    kind: str(a.kind, 80),
+    description: str(a.description),
+    text: str(a.text, 100_000),
+    source: source(a.source),
+    personIds: persons(a.personIds),
+    image: typeof a.image === 'string' && a.image ? a.image : null,
+  })), 'document');
+  const artifactIds = new Set(artifacts.map((a) => a.id));
+  const events = unique(list(o.events).map((e): FamilyEvent => ({
+    id: str(e.id, 80),
+    date: date(e.date),
+    title: str(e.title, 300),
+    text: str(e.text),
+    placeId: typeof e.placeId === 'string' && placeIds.has(e.placeId) ? e.placeId : null,
+    personIds: persons(e.personIds),
+    artifactIds: (Array.isArray(e.artifactIds) ? e.artifactIds : []).filter((i): i is string => artifactIds.has(i as string)),
+    story: e.story === true,
+  })), 'event');
+  const chapters = unique(list(o.chapters).map((c): Chapter => ({ id: str(c.id, 80), line: str(c.line, 100), year: str(c.year, 40), title: str(c.title, 300), body: str(c.body, 100_000) })), 'chapter');
+  const rootId = typeof o.rootId === 'string' && known.has(o.rootId) ? o.rootId : (people[0]?.id ?? null);
+  return { title: str(o.title, 200) || 'Family Tree', rootId, people, events, artifacts, places, chapters };
+}
+
+// ---------- dates ----------
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '1910-10-11' → '11 Oct 1910'; 'c. 1854' stays as it is. */
+export function showDate(d: string | null): string {
+  if (!d) return '';
+  const about = d.startsWith('c. ') ? 'c. ' : '';
+  const [y, m, day] = d.slice(about.length).split('-');
+  return about + [day && String(Number(day)), m && MONTHS[Number(m) - 1], y].filter(Boolean).join(' ');
+}
+export const yearOf = (d: string | null): number | null => (d ? Number(d.replace('c. ', '').slice(0, 4)) : null);
+/** Dates in order; one with only a year comes before the days in it, and no date comes last. */
+export const byDate = (a: string | null, b: string | null) => (a ? a.replace('c. ', '') : '9999').localeCompare(b ? b.replace('c. ', '') : '9999');
+
+const yearText = (d: string) => (d.startsWith('c. ') ? 'c. ' : '') + yearOf(d);
+export function lifespan(p: Pick<Person, 'born' | 'died'>): string {
+  if (p.born && p.died) return `${yearText(p.born)} – ${yearText(p.died)}`;
+  if (p.born) return `Born ${yearText(p.born)}`;
+  return p.died ? `Died ${yearText(p.died)}` : '';
+}
+export const initials = (name: string) => {
+  const w = name.replace(/\(.*?\)/g, '').split(/\s+/).filter((s) => /^\p{Lu}/u.test(s));
+  return w.length ? (w[0]![0]! + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase() : '?';
+};
+
+// ---------- ancestors ----------
+/**
+ * One place in the chart of ancestors. `slot` counts as genealogists do: the root is 1, and a
+ * person at n has their father at 2n and mother at 2n+1. A slot with no one in it is someone
+ * who lived, and whose name isn't known yet.
+ */
+export interface Slot { slot: number; gen: number; person: Person | null; childId: string | null }
+
+export const generationOf = (slot: number) => Math.floor(Math.log2(slot));
+
+/**
+ * Everyone the root descends from, by slot. An ancestor reached twice (cousins who married)
+ * is in both slots. A missing parent has a slot when the other parent is known, or within the
+ * first `gaps` generations: near enough that not knowing is worth showing.
+ */
+export function ancestorSlots(f: Family, gaps = 3): Map<number, Slot> {
+  const byId = new Map(f.people.map((p) => [p.id, p]));
+  const out = new Map<number, Slot>();
+  const root = f.rootId ? byId.get(f.rootId) : undefined;
+  if (!root) return out;
+  const walk = (slot: number, person: Person | null, childId: string | null) => {
+    const gen = generationOf(slot);
+    out.set(slot, { slot, gen, person, childId });
+    if (!person || gen >= 24) return;
+    const father = person.fatherId ? byId.get(person.fatherId)! : null;
+    const mother = person.motherId ? byId.get(person.motherId)! : null;
+    if (father || mother || gen < gaps) {
+      walk(slot * 2, father, person.id);
+      walk(slot * 2 + 1, mother, person.id);
+    }
+  };
+  walk(1, root, null);
+  return out;
+}
+
+const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+/** What someone `gen` generations up is: 'Mother', 'Grandfather', '2nd great-grandmother'. */
+export function ancestorName(gen: number, sex: Sex): string {
+  const base = sex === 'm' ? 'father' : sex === 'f' ? 'mother' : 'parent';
+  if (gen <= 1) return base[0]!.toUpperCase() + base.slice(1);
+  if (gen === 2) return `Grand${base}`;
+  return gen === 3 ? `Great-grand${base}` : `${ordinal(gen - 2)} great-grand${base}`;
+}
+
+/** The people from an ancestor down to the root, by every line there is. */
+export function pathsToRoot(f: Family, id: string): Person[][] {
+  const slots = ancestorSlots(f, 0);
+  const out: Person[][] = [];
+  for (const s of slots.values()) {
+    if (s.person?.id !== id) continue;
+    const line: Person[] = [];
+    for (let n = s.slot; n >= 1; n = Math.floor(n / 2)) line.push(slots.get(n)!.person!);
+    out.push(line);
+  }
+  return out;
+}
+
+export function relationship(f: Family, p: Person): string {
+  if (p.id === f.rootId) return 'You';
+  const slots = [...ancestorSlots(f, 0).values()].filter((s) => s.person);
+  const own = slots.find((s) => s.person!.id === p.id);
+  if (own) return ancestorName(own.gen, p.sex);
+  // a brother or sister of someone in the line
+  const sibling = slots.find(({ person: a }) => (p.fatherId && p.fatherId === a!.fatherId) || (p.motherId && p.motherId === a!.motherId));
+  if (!sibling) return 'Relative';
+  const pick = (m: string, w: string, either: string) => (p.sex === 'm' ? m : p.sex === 'f' ? w : either);
+  if (sibling.gen === 0) return pick('Brother', 'Sister', 'Sibling');
+  const base = pick('uncle', 'aunt', 'aunt or uncle');
+  if (sibling.gen === 1) return base[0]!.toUpperCase() + base.slice(1);
+  return sibling.gen === 2 ? `Great-${base}` : `${ordinal(sibling.gen - 1)} great-${base}`;
+}
+
+export interface Relatives { parents: Person[]; partners: Person[]; children: Person[]; siblings: Person[] }
+export function relatives(f: Family, p: Person): Relatives {
+  const byId = new Map(f.people.map((x) => [x.id, x]));
+  const children = f.people.filter((c) => c.fatherId === p.id || c.motherId === p.id).sort((a, b) => byDate(a.born, b.born));
+  const partners = [...new Set(children.map((c) => (c.fatherId === p.id ? c.motherId : c.fatherId)).filter((i): i is string => !!i))].map((i) => byId.get(i)!);
+  return {
+    parents: [p.fatherId, p.motherId].filter((i): i is string => !!i).map((i) => byId.get(i)!),
+    partners,
+    children,
+    siblings: f.people.filter((s) => s.id !== p.id && ((p.fatherId && s.fatherId === p.fatherId) || (p.motherId && s.motherId === p.motherId))),
+  };
+}

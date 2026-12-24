@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from './config';
 import { api } from './api';
+import { family } from './family';
 import { authEnabled, requireAuth, session } from './auth';
 import { startScheduler } from './sync';
 import { startSleepSync } from './providers/eightsleep';
@@ -27,6 +28,7 @@ app.use('/api/*', cors({ origin: (o) => (origins.has(o) ? o : null), credentials
 app.use('/api/*', compress());
 app.use('/api/*', requireAuth);
 app.route('/api/session', session);
+app.route('/api/family', family);
 app.route('/api', api);
 // an unknown API path is an error, not the app's HTML shell (which a client would take for success)
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));

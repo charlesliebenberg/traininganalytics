@@ -1,0 +1,231 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import clsx from 'clsx';
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import './family.css';
+import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
+import { lifespan, relationship, showDate, type Family as FamilyData } from '../../../shared/family';
+import { http, queryClient, useApi } from '../../lib/api';
+import { isTyping } from '../../lib/hooks';
+import { toast } from '../../lib/toast';
+import { Menu, MenuItem, Spinner } from '../../components/ui';
+import { Avatar, FamilyContext, useFamily, type Editing, type FamilyApp } from './context';
+import { Tree } from './Tree';
+import { PersonPanel } from './PersonPanel';
+import { Artifacts, Viewer } from './Artifacts';
+import { Timeline } from './Timeline';
+import { Summary } from './Summary';
+import { Editor } from './Editor';
+import { exportTree, importTree } from './transfer';
+
+const Places = lazy(() => import('./Places').then((m) => ({ default: m.Places })));
+const VIEWS = ['tree', 'artifacts', 'timeline', 'places', 'summary'] as const;
+type Saved = { rev: number; family: FamilyData };
+
+/**
+ * The family tree: five views of one family (who, the documents, when, where, and the story), with
+ * a person's panel beside whichever is open. The URL holds what's open, so Back closes it.
+ */
+export function Family() {
+  const { view = 'tree' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
+  const { data, error, refetch } = useApi<Saved>('/family', { staleTime: Infinity });
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const latest = useRef(data);
+  latest.current = data;
+
+  const open = useCallback((key: 'p' | 'a' | 'at', id: string | null) => setParams((q) => {
+    const next = new URLSearchParams(q);
+    // one thing open at a time: a person opened from a document takes its place
+    for (const k of key === 'a' ? ['a'] : ['p', 'a', 'at']) next.delete(k);
+    if (id) next.set(key, id);
+    return next;
+  }), [setParams]);
+  const save = useCallback(async (next: FamilyData) => {
+    try {
+      const saved = await http<Saved>('/family', { method: 'PUT', json: { rev: latest.current?.rev ?? 0, family: next } });
+      latest.current = saved;
+      queryClient.setQueryData(['/family'], saved);
+      return true;
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      return false;
+    }
+  }, []);
+  const app = useMemo<FamilyApp | null>(() => {
+    if (!data) return null;
+    const byId = new Map(data.family.people.map((p) => [p.id, p]));
+    return {
+      family: data.family,
+      person: (id) => byId.get(id),
+      openPerson: (id) => open('p', id),
+      openArtifact: (id) => open('a', id),
+      showInTree: (id) => {
+        nav(`/family?p=${encodeURIComponent(id)}`);
+        setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+      },
+      edit: setEditing,
+      change: (fn) => {
+        const draft = structuredClone(latest.current!.family);
+        fn(draft);
+        return save(draft);
+      },
+    };
+  }, [data, open, nav, save]);
+
+  useEffect(() => {
+    document.title = data?.family.title ?? 'Family Tree';
+    return () => void (document.title = 'Training Analytics');
+  }, [data?.family.title]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping(e))) {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  if (!VIEWS.includes(view as (typeof VIEWS)[number])) return <Navigate to="/family" replace />;
+  if (!app)
+    return (
+      <div className="family flex h-full items-center justify-center">
+        {error ? <div role="alert" className="text-center text-[13.5px]"><p>Can’t load the family tree: {(error as Error).message}</p><button type="button" className="mt-3 rounded-full bg-inverse px-4 py-2 text-inverse-ink" onClick={() => void refetch()}>Try again</button></div> : <Spinner />}
+      </div>
+    );
+
+  const { family } = app;
+  const empty = !family.people.length;
+  const pick = async (f: File | undefined) => {
+    if (!f || (!empty && !confirm(`Replace the whole tree (${family.people.length} people) with this file?`))) return;
+    setImporting(true);
+    try {
+      const next = await importTree(f);
+      if (await save(next)) {
+        toast(`${next.people.length} people added`);
+        nav('/family');
+      }
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+  const person = params.get('p') ? app.person(params.get('p')!) : undefined;
+  const artifact = family.artifacts.find((a) => a.id === params.get('a'));
+
+  return (
+    <FamilyContext.Provider value={app}>
+      <div className="family fixed inset-0 overflow-hidden">
+        <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+        {empty ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
+            <h1 className="serif text-[44px] leading-none">Family Tree</h1>
+            <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Bring in a tree from a file, or start with yourself and work back.</p>
+            <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+              <button type="button" disabled={importing} onClick={() => file.current?.click()} className="flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60"><Upload className="h-4 w-4" />{importing ? 'Reading…' : 'Import a tree'}</button>
+              <button type="button" onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Start with yourself</button>
+            </div>
+          </div>
+        ) : (
+          <main className="print-all absolute inset-0">
+            {view === 'tree' && <Tree selected={person?.id ?? null} focus={focus} />}
+            {view === 'artifacts' && <Artifacts />}
+            {view === 'timeline' && <Timeline />}
+            {view === 'places' && <Suspense fallback={<Spinner className="h-full" />}><Places selected={params.get('at')} onSelect={(id) => open('at', id)} /></Suspense>}
+            {view === 'summary' && <Summary />}
+          </main>
+        )}
+
+        <div className="no-print pointer-events-none absolute inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-30 flex items-start justify-between lg:inset-x-5 lg:top-5 [&>*]:pointer-events-auto">
+          <Menu align="left" label="Family Tree" button={({ toggle, open: o }) => (
+            <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">Family Tree<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
+          )}>
+            <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
+            <div className="my-1.5 border-t border-line" />
+            <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Import a tree…</MenuItem>
+            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Export the tree</MenuItem>}
+          </Menu>
+          {!empty && (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSearching(true)} aria-label="Search" className="pill flex h-10 items-center gap-2 px-3 text-[12.5px] sm:px-4"><Search className="h-4 w-4" /><span className="hidden sm:inline">Search</span><kbd className="hidden font-sans text-[10.5px] text-muted sm:inline">⌘K</kbd></button>
+              <Menu label="Add" button={({ toggle, open: o }) => <button type="button" onClick={toggle} aria-expanded={o} aria-label="Add" className="pill flex h-10 w-10 items-center justify-center"><Plus className="h-4 w-4" /></button>}>
+                <MenuItem icon={<UserPlus />} onClick={() => setEditing({ kind: 'person', id: null })}>Person</MenuItem>
+                <MenuItem icon={<CalendarPlus />} onClick={() => setEditing({ kind: 'event', id: null })}>Event</MenuItem>
+                <MenuItem icon={<FileText />} onClick={() => setEditing({ kind: 'artifact', id: null })}>Document or photo</MenuItem>
+              </Menu>
+            </div>
+          )}
+        </div>
+
+        {!empty && (
+          <nav aria-label="Views" className="no-print pill absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 p-1 lg:bottom-5 lg:left-5 lg:translate-x-0">
+            {VIEWS.map((v) => <NavLink key={v} to={v === 'tree' ? '/family' : `/family/${v}`} end className={() => clsx('flex h-9 items-center rounded-full px-3 text-[12.5px] capitalize sm:px-3.5 lg:h-8', view === v ? 'bg-surface-3 font-medium' : 'text-ink-2 hover:text-ink')}>{v}</NavLink>)}
+          </nav>
+        )}
+        {person && <PersonPanel person={person} />}
+        {artifact && <Viewer artifact={artifact} />}
+        {editing && <Editor editing={editing} />}
+        {searching && <Finder onClose={() => setSearching(false)} />}
+      </div>
+    </FamilyContext.Provider>
+  );
+}
+
+/** Find a person, a document, or a place by name. */
+function Finder({ onClose }: { onClose: () => void }) {
+  const { family, openPerson, openArtifact } = useFamily();
+  const nav = useNavigate();
+  const [text, setText] = useState('');
+  const [active, setActive] = useState(0);
+  const items = useMemo(() => {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (...t: (string | null | undefined)[]) => words.every((w) => t.join(' ').toLowerCase().includes(w));
+    return [
+      ...family.people.filter((p) => hit(p.name, lifespan(p), relationship(family, p))).map((p) => ({ id: p.id, icon: <Avatar person={p} size={30} />, label: p.name, hint: [relationship(family, p), lifespan(p)].filter(Boolean).join(' · '), run: () => openPerson(p.id) })),
+      ...family.places.filter((p) => words.length && hit(p.name, p.region)).map((p) => ({ id: `at-${p.id}`, icon: <MapPin className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: p.name, hint: p.region, run: () => nav(`/family/places?at=${encodeURIComponent(p.id)}`) })),
+      ...family.artifacts.filter((a) => words.length && hit(a.title, a.kind, a.text)).map((a) => ({ id: `a-${a.id}`, icon: <FileText className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: a.title, hint: showDate(a.date), run: () => openArtifact(a.id) })),
+    ].slice(0, 40);
+  }, [family, text, nav, openPerson, openArtifact]);
+  const list = useRef<HTMLUListElement>(null);
+  const move = (d: number) => {
+    const n = (active + d + items.length) % Math.max(1, items.length);
+    setActive(n);
+    list.current?.children[n]?.scrollIntoView({ block: 'nearest' });
+  };
+  const run = (i: number) => {
+    const item = items[i];
+    if (!item) return;
+    onClose();
+    item.run();
+  };
+  return (
+    <div className="animate-fade fixed inset-0 z-[60] flex items-start justify-center bg-black/25 px-3 pt-[10dvh]" onMouseDown={onClose}>
+      <div role="dialog" aria-modal aria-label="Search the family" className="panel w-full max-w-lg overflow-hidden rounded-3xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex h-14 items-center gap-3 border-b border-line px-5">
+          <Search className="h-4 w-4 text-muted" />
+          <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0); }} placeholder="A name, a place, a document" aria-label="Search" className="flex-1 bg-transparent text-[16px] outline-none"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') onClose();
+              else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+              else if (e.key === 'Enter') run(active);
+            }} />
+        </div>
+        <ul ref={list} className="max-h-[52dvh] overflow-y-auto p-2">
+          {items.map((it, i) => (
+            <li key={it.id}><button type="button" onMouseMove={() => setActive(i)} onClick={() => run(i)} className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left', i === active && 'bg-surface-2')}>{it.icon}<span className="min-w-0 flex-1 truncate text-[13.5px]">{it.label}</span><span className="shrink-0 text-[12px] text-muted">{it.hint}</span></button></li>
+          ))}
+          {!items.length && <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing matches “{text}”.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
