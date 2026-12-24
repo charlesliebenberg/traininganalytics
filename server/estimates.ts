@@ -457,8 +457,10 @@ export async function refreshEstimates(opts: { force?: boolean } = {}): Promise<
  *      ignored from a sensor stuck on one value
  *  5 — W′ balance: the bi-exponential model (fast and slow stores, Chorley et al. 2023);
  *      interval sets checked with it, each recovery after the first slower
+ *  6 — moving time: a channel of zeros (a gym bike's speed, with no sensor) no longer marks a
+ *      heart-rate-only ride stopped throughout
  */
-const METRICS_VERSION = 5;
+const METRICS_VERSION = 6;
 
 /** Rebuild every activity if the metrics changed since they were stored; then refresh estimates. */
 export async function upgradeMetrics(): Promise<boolean> {
