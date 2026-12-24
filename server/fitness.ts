@@ -110,6 +110,22 @@ function build(): Built {
     const b = days[inp.day] ? planBandsForRide(inp, ftp[inp.day]) : ([0, 0, 0] as Bands);
     bands.set(rides[i].r.id, { day: inp.day, bands: b });
   }
+  // Rides without power still count, by their heart-rate TSS (or one you set): a gym bike with
+  // no power meter is riding all the same, and done, it should count as the plan counted it,
+  // split the same way a planned workout of that intensity is. Without a measure (no power, no
+  // heart rate), a ride's TSS is only a guess from its length, and it stays out.
+  const unpowered = q.all<{ id: number; local_date: string; tss: number; intensity: number | null }>(
+    `SELECT id, local_date, COALESCE(tss_override, tss) AS tss, intensity FROM activities
+     WHERE sport = 'ride' AND has_power = 0 AND (tss_method = 'hr' OR tss_override IS NOT NULL) AND COALESCE(tss_override, tss) > 0`,
+  );
+  for (const r of unpowered) {
+    const d = differenceInCalendarDays(parseISO(r.local_date), parseISO(start));
+    if (d < 0 || d > todayIndex || !days[d]) continue;
+    const b = plannedBands(null, r.tss, r.intensity);
+    for (let k = 0; k < 3; k++) days[d].bands[k] += b[k];
+    days[d].load += b[0] + b[1] + b[2];
+    bands.set(r.id, { day: d, bands: b });
+  }
   // how much of TrainerRoad's (or the calendar's) plan you've ridden lately: planned TSS against what the matched rides came to
   const past = q.all<{ planned: number; done: number | null }>(
     `SELECT COALESCE(p.planned_tss, 0) AS planned, COALESCE(a.tss_override, a.tss) AS done FROM planned_workouts p LEFT JOIN activities a ON a.id = p.activity_id
@@ -224,7 +240,7 @@ export function fitnessReport(from?: string) {
   const since = b.todayIndex - 42;
   const rideRows = q.all<{ id: number; local_date: string; name: string; planned: string | null; session: string | null; tss: number | null }>(
     `SELECT a.id, a.local_date, a.name, (SELECT p.title FROM planned_workouts p WHERE p.activity_id = a.id LIMIT 1) AS planned, a.session, COALESCE(a.tss_override, a.tss) AS tss
-     FROM activities a WHERE a.sport = 'ride' AND a.has_power = 1 AND a.local_date >= ? ORDER BY a.local_date`,
+     FROM activities a WHERE a.sport = 'ride' AND a.local_date >= ? ORDER BY a.local_date`,
     dateOf(b, Math.max(0, since)),
   );
   const rides = rideRows

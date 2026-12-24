@@ -178,27 +178,45 @@ const DEFAULT_TSS_PER_HOUR: Partial<Record<Sport, number>> = {
 /** A stop shorter than this keeps its samples (traffic lights, coasting without data). */
 const STOP_MIN_S = 20;
 
+/** Whether a channel reads anything anywhere: a stream of zeros carries no news of moving. */
+function carries(a: ArrayLike<number | null> | null | undefined, above: number): boolean {
+  if (!a) return false;
+  for (let i = 0; i < a.length; i++) if ((a[i] ?? 0) > above) return true;
+  return false;
+}
+
 /**
  * Which samples count as moving. Power, cadence or speed means activity; only stretches of
  * 20+ s with none of them count as stopped, so café stops and pauses drop out while coasting
  * and traffic lights stay in (as they would on a device without auto-pause). The device's
  * own "moving" flag is used only when there are no such channels: it marks indoor rides
  * without a speed sensor as stationary even while the rider holds 250 W.
+ *
+ * A channel counts only if it reads something somewhere. A gym bike with no sensors, ridden
+ * with a heart-rate strap or watch, comes from Strava with a speed stream of zeros: read as a
+ * channel, it put the whole ride at a standstill, with no time, heart rate or TSS. With no
+ * channel, the device's flag decides if it marks anything moving; failing that, heart rate
+ * does; failing both, the recording itself.
  */
 export function movingMask(s: Pick<Streams, 'time' | 'watts' | 'cadence' | 'speed' | 'moving' | 'heartrate'>): number[] {
   const n = s.time.length;
-  const channels = !!(s.watts || s.cadence || s.speed);
+  const watts = carries(s.watts, 0) ? s.watts : null;
+  const cadence = carries(s.cadence, 0) ? s.cadence : null;
+  const speed = carries(s.speed, 0.5) ? s.speed : null;
+  const channels = !!(watts || cadence || speed);
+  const flag = !channels && carries(s.moving, 0) ? s.moving : null;
+  const hr = !channels && !flag && s.heartrate?.some((v) => v != null) ? s.heartrate : null;
   const active = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     active[i] = channels
-      ? (s.watts?.[i] ?? 0) > 0 || (s.cadence?.[i] ?? 0) > 0 || (s.speed?.[i] ?? 0) > 0.5
+      ? (watts?.[i] ?? 0) > 0 || (cadence?.[i] ?? 0) > 0 || (speed?.[i] ?? 0) > 0.5
         ? 1
         : 0
-      : s.moving
-        ? (s.moving[i] ? 1 : 0)
-        : s.heartrate?.[i] != null
-          ? 1
-          : 0;
+      : flag
+        ? (flag[i] ? 1 : 0)
+        : hr
+          ? (hr[i] != null ? 1 : 0)
+          : 1;
   }
   const out = new Array<number>(n).fill(1);
   for (let i = 0; i < n; ) {

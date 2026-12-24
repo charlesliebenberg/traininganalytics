@@ -69,6 +69,30 @@ describe('FTP day by day, as it stood', () => {
     expect(typeof after.now.fromRiding['28']).toBe('number');
   });
 
+  it('counts a ride without power by its heart-rate TSS', () => {
+    const y = iso(subDays(new Date(), 1));
+    const add = (ext: string, name: string, method: string, tss: number) =>
+      db.q.run(
+        "INSERT INTO activities(source, external_id, name, sport, start_time, local_date, detailed, has_power, has_hr, tss, tss_method, intensity, moving_time) VALUES('file', ?, ?, 'ride', ?, ?, 1, 0, ?, ?, ?, 0.7, 3000)",
+        ext,
+        name,
+        `${y}T15:00:00.000Z`,
+        y,
+        method === 'hr' ? 1 : 0,
+        tss,
+        method,
+      );
+    // a gym bike with a heart-rate strap, and a ride with nothing measured (its TSS a guess)
+    add('gym-hr', 'Gym bike', 'hr', 45);
+    add('no-measure', 'Untracked', 'estimate', 40);
+    const r = fitness.fitnessReport()!;
+    const gym = r.rides.find((x) => x?.name === 'Gym bike');
+    expect(gym).toBeDefined();
+    expect(gym!.bands.reduce((a, b) => a + b, 0)).toBe(45);
+    expect(gym!.gain).toBeGreaterThan(0);
+    expect(r.rides.some((x) => x?.name === 'Untracked')).toBe(false);
+  });
+
   it('shows a hard 20 minutes as FTP the classic way, 95 % of it', () => {
     const r = fitness.fitnessReport()!;
     const hard = r.days.filter((d) => d.best20 != null);

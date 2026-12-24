@@ -471,6 +471,29 @@ describe('metrics on real-world recordings', () => {
     expect(mask.reduce((a, b) => a + b, 0)).toBe(n);
   });
 
+  it('times a gym-bike ride ridden with heart rate only', () => {
+    // what Strava sends for an indoor ride with no sensors but a watch: speed and grade streams
+    // of zeros, heart rate with short dropouts, and its moving flag wherever there was heart rate
+    const n = 3000;
+    const heartrate = Array.from({ length: n }, (_, i) => (i % 300 >= 290 ? null : 135 + (i / n) * 20));
+    const moving = heartrate.map((v) => (v == null ? 0 : 1));
+    const s = { time: time(n), speed: new Array(n).fill(0), grade: new Array(n).fill(0), heartrate, moving };
+    const m = computeMetrics(s, 'ride', TH);
+    // 10-second dropouts aren't stops
+    expect(m.movingTime).toBe(n);
+    expect(m.avgHr).toBeGreaterThan(140);
+    expect(m.tssMethod).toBe('hr');
+    expect(m.tss).toBeGreaterThan(30);
+    expect(m.zones!.hr!.reduce((a, b) => a + b, 0)).toBeGreaterThan(0.9 * n);
+    // without the device's flag heart rate times it; with no heart rate either, the recording does
+    const total = (x: number[]) => x.reduce((a, b) => a + b, 0);
+    expect(total(movingMask({ ...s, moving: null }))).toBe(n);
+    expect(total(movingMask({ time: time(n), speed: new Array(n).fill(0), moving: new Array(n).fill(0), heartrate: null }))).toBe(n);
+    // a ride that did move somewhere still has its stops
+    const outdoor = movingMask({ time: time(n), speed: Array.from({ length: n }, (_, i) => (i < 2000 ? 8 : 0)), heartrate, moving });
+    expect(total(outdoor)).toBe(2000);
+  });
+
   it('uses CP, not FTP, for W′ balance', () => {
     const n = 3600;
     // 20 min at 307 W: above an FTP of 286, but inside what CP 298 / W′ 22 kJ allows
