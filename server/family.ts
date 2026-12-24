@@ -15,7 +15,7 @@ export const family = new Hono();
 
 const current = (): { rev: number; family: Family } => {
   const r = q.get<{ rev: number; data: string }>('SELECT rev, data FROM family ORDER BY rev DESC LIMIT 1');
-  return r ? { rev: r.rev, family: JSON.parse(r.data) as Family } : { rev: 0, family: emptyFamily() };
+  return r ? { rev: r.rev, family: readFamily(JSON.parse(r.data)) } : { rev: 0, family: emptyFamily() };
 };
 
 family.get('/', (c) => c.json(current()));

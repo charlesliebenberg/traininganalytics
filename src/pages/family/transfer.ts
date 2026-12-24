@@ -46,7 +46,7 @@ export async function importTree(file: Blob): Promise<Family> {
   return f;
 }
 
-/** The whole tree as one file, pictures and all: a backup, or for another copy of the app. */
+/** The whole tree as one file, pictures and all: a backup. */
 export async function exportTree(f: Family) {
   const out = structuredClone(f);
   for (const a of out.artifacts) {

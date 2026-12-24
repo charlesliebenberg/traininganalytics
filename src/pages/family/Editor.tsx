@@ -178,7 +178,7 @@ function EventForm({ editing }: { editing: Extract<Editing, { kind: 'event' }> }
 function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact' }> }) {
   const { family, change, openArtifact } = useFamily();
   const old = editing.id ? family.artifacts.find((a) => a.id === editing.id) : undefined;
-  const [a, setA] = useState<Artifact>(() => old ? structuredClone(old) : { id: newId(), title: '', date: null, kind: 'Document', description: '', text: '', source: null, personIds: editing.personId ? [editing.personId] : [], image: null });
+  const [a, setA] = useState<Artifact>(() => old ? structuredClone(old) : { id: newId(), title: '', date: null, kind: 'Document', description: '', text: '', source: null, personIds: editing.personId ? [editing.personId] : [], image: null, translation: '', regions: [], compare: [] });
   const [uploading, setUploading] = useState(false);
   const set = (x: Partial<Artifact>) => setA((v) => ({ ...v, ...x }));
   const source = (x: Partial<Source>) => set({ source: { title: '', url: null, note: null, ...a.source, ...x } });
@@ -186,7 +186,9 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
     if (!file) return;
     setUploading(true);
     try {
-      set({ image: await uploadPicture(file) });
+      const image = await uploadPicture(file);
+      // parts marked on the old picture mean nothing on a new one
+      set({ image, regions: [] });
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -210,6 +212,7 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
   const remove = async () => {
     const ok = await change((d) => {
       d.artifacts = d.artifacts.filter((x) => x.id !== a.id);
+      for (const x of d.artifacts) x.compare = x.compare.filter((c) => c.artifactId !== a.id);
       for (const e of d.events) e.artifactIds = e.artifactIds.filter((x) => x !== a.id);
     });
     if (ok) openArtifact(null);
@@ -230,6 +233,7 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
       </div>
       <Field label="About it"><textarea rows={3} className={area} value={a.description} onChange={(e) => set({ description: e.target.value })} /></Field>
       <Field label="What it says"><textarea rows={4} className={area} value={a.text} onChange={(e) => set({ text: e.target.value })} /></Field>
+      <Field label="In English" hint="If it’s in another language"><textarea rows={3} className={area} value={a.translation} onChange={(e) => set({ translation: e.target.value })} /></Field>
       <PeoplePicker ids={a.personIds} onChange={(personIds) => set({ personIds })} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Source"><Input className={input} value={a.source?.title ?? ''} onChange={(e) => source({ title: e.target.value })} /></Field>

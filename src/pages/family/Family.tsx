@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import './family.css';
-import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
+import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, UserPlus, CalendarPlus } from 'lucide-react';
 import { lifespan, relationship, showDate, type Family as FamilyData } from '../../../shared/family';
 import { http, queryClient, useApi } from '../../lib/api';
 import { isTyping } from '../../lib/hooks';
@@ -105,14 +105,10 @@ export function Family() {
   const { family } = app;
   const empty = !family.people.length;
   const pick = async (f: File | undefined) => {
-    if (!f || (!empty && !confirm(`Replace the whole tree (${family.people.length} people) with this file?`))) return;
+    if (!f) return;
     setImporting(true);
     try {
-      const next = await importTree(f);
-      if (await save(next)) {
-        toast(`${next.people.length} people added`);
-        nav('/family');
-      }
+      if (await save(await importTree(f))) nav('/family');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -125,14 +121,14 @@ export function Family() {
   return (
     <FamilyContext.Provider value={app}>
       <div className="family fixed inset-0 overflow-hidden">
-        <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
         {empty ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
             <h1 className="serif text-[44px] leading-none">Family Tree</h1>
-            <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Bring in a tree from a file, or start with yourself and work back.</p>
+            <p className="mt-4 max-w-sm text-[14px] leading-6 text-ink-2">Open your family file once. It’s kept here from then on, on every device.</p>
+            <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-              <button type="button" disabled={importing} onClick={() => file.current?.click()} className="flex h-11 items-center gap-2 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60"><Upload className="h-4 w-4" />{importing ? 'Reading…' : 'Import a tree'}</button>
-              <button type="button" onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Start with yourself</button>
+              <button type="button" disabled={importing} onClick={() => file.current?.click()} className="h-11 rounded-full bg-inverse px-5 text-[13.5px] font-medium text-inverse-ink disabled:opacity-60">{importing ? 'Opening…' : 'Open family file'}</button>
+              <button type="button" disabled={importing} onClick={() => setEditing({ kind: 'person', id: null })} className="pill h-11 px-5 text-[13.5px] font-medium">Start with yourself</button>
             </div>
           </div>
         ) : (
@@ -150,9 +146,7 @@ export function Family() {
             <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">Family Tree<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
           )}>
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
-            <div className="my-1.5 border-t border-line" />
-            <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Import a tree…</MenuItem>
-            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Export the tree</MenuItem>}
+            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Download a copy</MenuItem>}
           </Menu>
           {!empty && (
             <div className="flex gap-2">
