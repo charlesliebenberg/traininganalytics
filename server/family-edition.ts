@@ -7,17 +7,20 @@ import { q, transaction } from './db';
 
 export const LIEBENBERG_EDITION = 'f5f1ccec446abdfdfbd81686c5c36b86327c22363461b9f894b9f5e789b522e2';
 
-// One release only. The package contains changed fields by position only.
-// The exact normalised prior revision (including its random file IDs) is required to
-// open it. This keeps the text out of public diffs. Anyone with that revision can
-// read the package. No login credentials or API tokens are used in this process.
-function updatedFamily(base: Family) {
-  const data = readFileSync(new URL('./family-edition.bin', import.meta.url));
-  const key = hkdfSync('sha256', Buffer.from(JSON.stringify(base)), data.subarray(0, 32), 'family-editorial-3-to-4', 32);
+type Changes = { [K in 'people' | 'events' | 'artifacts' | 'places' | 'chapters']: Partial<Family[K][number]>[] };
+
+// Each release contains only changed fields. Opening it needs the exact prior
+// document(s), including file IDs. Anyone with those copies can read the changes.
+function unpack(file: string, context: string, original: Family | [Family, Family]): Changes {
+  const data = readFileSync(new URL(file, import.meta.url));
+  const key = hkdfSync('sha256', Buffer.from(JSON.stringify(original)), data.subarray(0, 32), context, 32);
   const box = createDecipheriv('aes-256-gcm', key, data.subarray(32, 44));
   box.setAuthTag(data.subarray(44, 60));
   const packed = Buffer.concat([box.update(data.subarray(60)), box.final()]);
-  const changes = JSON.parse(gunzipSync(packed, { maxOutputLength: 1024 * 1024 }).toString());
+  return JSON.parse(gunzipSync(packed, { maxOutputLength: 1024 * 1024 }).toString());
+}
+
+function updatedFamily(base: Family, changes: Changes) {
   const apply = <T>(prior: T[], edits: Partial<T>[]) => edits.map((edit, i) => ({ ...prior[i], ...edit }));
   const draft = {
     ...base,
@@ -36,9 +39,23 @@ export function applyFamilyEdition() {
   try {
     return transaction(() => {
       const row = q.get<{ rev: number; data: string }>('SELECT rev, data FROM family ORDER BY rev DESC LIMIT 1');
+      if (row?.rev === 4) {
+        const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
+        if (!published) return false;
+        const privateBase = readFamily(JSON.parse(row.data));
+        const publicBase = readFamily(JSON.parse(published.data));
+        // Both prior editions must match. Apply the same edits independently so
+        // private root details and certificate fields cannot enter the public copy.
+        const changes = unpack('./family-paternal.bin', 'family-paternal-4-to-5', [privateBase, publicBase]);
+        const next = updatedFamily(privateBase, changes);
+        const nextPublic = updatedFamily(publicBase, changes);
+        q.run('INSERT INTO family (rev, data) VALUES (?, ?)', row.rev + 1, JSON.stringify(next));
+        q.run('UPDATE family_public SET data = ? WHERE link_hash = ?', JSON.stringify(nextPublic), LIEBENBERG_EDITION);
+        return true;
+      }
       if (row?.rev !== 3) return false;
       const base = readFamily(JSON.parse(row.data));
-      const next = updatedFamily(base);
+      const next = updatedFamily(base, unpack('./family-edition.bin', 'family-editorial-3-to-4', base));
       q.run('INSERT INTO family (rev, data) VALUES (?, ?)', row.rev + 1, JSON.stringify(next));
       const snapshot = structuredClone(next);
       const root = snapshot.people.find((p) => p.id === snapshot.rootId)!;
