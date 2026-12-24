@@ -7,6 +7,9 @@ import { apiUrl } from '../../lib/api';
 export type Editing = { kind: 'person'; id: string | null; child?: { id: string; as: 'fatherId' | 'motherId' } } | { kind: 'event'; id: string | null; personId?: string } | { kind: 'artifact'; id: string | null; personId?: string };
 
 export interface FamilyApp {
+  readOnly: boolean;
+  base: string;
+  endpoint: string;
   family: Family;
   person: (id: string) => Person | undefined;
   openPerson: (id: string | null) => void;
@@ -24,15 +27,15 @@ export function useFamily(): FamilyApp {
   return c;
 }
 
-export const pictureUrl = (id: string) => apiUrl(`/family/files/${id}`);
+export const pictureUrl = (id: string, endpoint = '/family') => apiUrl(`${endpoint}/files/${encodeURIComponent(id)}`);
 const TINTS = ['#e3e4d6', '#dbe5de', '#dce3ea', '#ecdfdb', '#e9e2d1'];
 
 /** Someone's portrait (a document of the kind "Portrait"), or their initials. */
 export function Avatar({ person, size = 36, className }: { person: Person; size?: number; className?: string }) {
-  const { family } = useFamily();
+  const { family, endpoint } = useFamily();
   const portrait = family.artifacts.find((a) => a.kind.toLowerCase() === 'portrait' && a.image && a.personIds[0] === person.id);
   const tint = TINTS[[...person.id].reduce((s, c) => s + c.charCodeAt(0), 0) % TINTS.length];
-  if (portrait) return <img src={pictureUrl(portrait.image!)} alt="" className={clsx('shrink-0 rounded-full object-cover', className)} style={{ width: size, height: size }} />;
+  if (portrait) return <img src={pictureUrl(portrait.image!, endpoint)} alt="" className={clsx('shrink-0 rounded-full object-cover', className)} style={{ width: size, height: size }} />;
   return (
     <span aria-hidden className={clsx('serif flex shrink-0 items-center justify-center rounded-full text-ink-2 italic', className)} style={{ width: size, height: size, background: tint, fontSize: size * 0.38 }}>
       {person.standing === 'unknown' ? '?' : initials(person.name)}
@@ -42,7 +45,8 @@ export function Avatar({ person, size = 36, className }: { person: Person; size?
 
 /** What a document looks like: its picture, or its words set as a card. */
 export function ArtifactFace({ artifact: a, className, large }: { artifact: Artifact; className?: string; large?: boolean }) {
-  if (a.image) return <img src={pictureUrl(a.image)} alt={a.title} draggable={false} className={clsx('select-none', className)} />;
+  const { endpoint } = useFamily();
+  if (a.image) return <img src={pictureUrl(a.image, endpoint)} alt={a.title} draggable={false} className={clsx('select-none', className)} />;
   return (
     <span className={clsx('paper serif block overflow-hidden text-left text-[#2b2a24]', large ? 'p-10 text-[19px] leading-8' : 'p-4 text-[12.5px] leading-[18px]', className)}>
       <span className={clsx('mb-2 block border-b border-[#d9d5c4] pb-1.5 font-sans tracking-wide text-[#726c57] uppercase', large ? 'text-[12px]' : 'text-[9px]')}>{a.source?.title ?? a.kind}</span>

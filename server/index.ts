@@ -7,6 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from './config';
 import { api } from './api';
+import { applyFamilyEdition } from './family-edition';
+import { familyReader } from './family-reader';
 import { family } from './family';
 import { authEnabled, requireAuth, session } from './auth';
 import { startScheduler } from './sync';
@@ -19,6 +21,7 @@ import { warmEffortSeries } from './efforts';
 import { applyTimezone, athleteTimezone, log } from './db';
 
 applyTimezone(athleteTimezone());
+if (config.production) applyFamilyEdition();
 
 const app = new Hono();
 
@@ -26,6 +29,7 @@ const app = new Hono();
 const origins = new Set([config.publicUrl, ...config.corsOrigins]);
 app.use('/api/*', cors({ origin: (o) => (origins.has(o) ? o : null), credentials: true }));
 app.use('/api/*', compress());
+app.route('/api/family-reader', familyReader);
 app.use('/api/*', requireAuth);
 app.route('/api/session', session);
 app.route('/api/family', family);
@@ -48,6 +52,10 @@ if (existsSync(dist)) {
   const index = readFileSync(resolve(dist, 'index.html'), 'utf8');
   app.get('*', (c) => {
     c.header('Cache-Control', 'no-cache');
+    if (c.req.path.startsWith('/liebenbergs/')) {
+      c.header('Referrer-Policy', 'no-referrer');
+      c.header('X-Robots-Tag', 'noindex, nofollow');
+    }
     return c.html(index);
   });
 }

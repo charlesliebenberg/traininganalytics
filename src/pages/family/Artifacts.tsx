@@ -11,7 +11,7 @@ export const inOrder = (list: Artifact[]) => [...list].sort((a, b) => byDate(a.d
 
 /** Every document, laid out on a table to wander over; or as a list. */
 export function Artifacts() {
-  const { family, openArtifact, edit } = useFamily();
+  const { family, openArtifact, edit, readOnly } = useFamily();
   const [mode, setMode] = useState<'gallery' | 'index'>('gallery');
   const items = useMemo(() => inOrder(family.artifacts), [family]);
   if (!items.length)
@@ -19,8 +19,8 @@ export function Artifacts() {
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
         <FileText className="h-7 w-7 text-muted" />
         <h2 className="serif text-[26px]">No records yet</h2>
-        <p className="max-w-sm text-[13.5px] text-ink-2">Add a photo, scan a certificate or type out a letter.</p>
-        <button type="button" onClick={() => edit({ kind: 'artifact', id: null })} className="h-10 rounded-full bg-inverse px-5 text-[13px] text-inverse-ink">Add a record</button>
+        {!readOnly && <p className="max-w-sm text-[13.5px] text-ink-2">Add a photo, scan a certificate or type out a letter.</p>}
+        {!readOnly && <button type="button" onClick={() => edit({ kind: 'artifact', id: null })} className="h-10 rounded-full bg-inverse px-5 text-[13px] text-inverse-ink">Add a record</button>}
       </div>
     );
   return (
@@ -148,7 +148,7 @@ function Page({ artifact: a, part, onZoom, drawing, onDraw }: { artifact: Artifa
 
 /** One document, close up on a dark ground, with what is known about it beside it. */
 export function Viewer({ artifact: a }: { artifact: Artifact }) {
-  const { family, openArtifact, openPerson, person, edit, change } = useFamily();
+  const { family, openArtifact, openPerson, person, edit, change, readOnly } = useFamily();
   const items = useMemo(() => inOrder(family.artifacts), [family]);
   const i = items.findIndex((x) => x.id === a.id);
   const go = (d: number) => openArtifact(items[(i + d + items.length) % items.length]!.id);
@@ -210,7 +210,7 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
         <span className="tnum font-mono text-[12px] text-[#a3a39a]">{pad(i + 1)} <span className="opacity-50">/</span> {pad(items.length)}</span>
         <div className="ml-auto flex gap-1">
           {beside && <button type="button" className="mr-1 h-9 rounded-full bg-white/10 px-4 text-[12.5px] hover:bg-white/15" onClick={() => { setOther(null); setPart(null); }}>Close comparison</button>}
-          <button type="button" className={darkButton} aria-label="Edit" onClick={() => edit({ kind: 'artifact', id: a.id })}><Pencil className="h-4 w-4" /></button>
+          {!readOnly && <button type="button" className={darkButton} aria-label="Edit" onClick={() => edit({ kind: 'artifact', id: a.id })}><Pencil className="h-4 w-4" /></button>}
           <button type="button" className={clsx(darkButton, info && 'bg-white/10 text-white')} aria-label="Record details" aria-pressed={info} onClick={() => setInfo((v) => !v)}><Info className="h-4 w-4" /></button>
           <button type="button" className={darkButton} aria-label="Close" onClick={() => openArtifact(null)}><X className="h-4 w-4" /></button>
         </div>
@@ -255,11 +255,11 @@ export function Viewer({ artifact: a }: { artifact: Artifact }) {
                 {a.regions.map((r) => (
                   <div key={r.id} className={clsx('flex items-center rounded-lg', part?.id === r.id ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10')}>
                     <button type="button" aria-pressed={part?.id === r.id} onClick={() => look(r)} className={row}><Crosshair className="h-3.5 w-3.5 shrink-0 text-[#a3a39a]" />{r.label}</button>
-                    {part?.id === r.id && <button type="button" aria-label={`Remove the label “${r.label}”`} onClick={() => { if (confirm(`Remove the label “${r.label}”?`)) void unmark(r.id); }} className={darkButton}><Trash2 className="h-3.5 w-3.5" /></button>}
+                    {!readOnly && part?.id === r.id && <button type="button" aria-label={`Remove the label “${r.label}”`} onClick={() => { if (confirm(`Remove the label “${r.label}”?`)) void unmark(r.id); }} className={darkButton}><Trash2 className="h-3.5 w-3.5" /></button>}
                   </div>
                 ))}
                 {a.compare.map((c) => <button key={c.artifactId} type="button" aria-pressed={beside?.id === c.artifactId} onClick={() => { const off = beside?.id === c.artifactId; setPart(off ? null : (a.regions.find((r) => r.id === c.here) ?? null)); setMarking(null); setOther(off ? null : c); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, beside?.id === c.artifactId ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10')}><Columns2 className="h-3.5 w-3.5 shrink-0 text-[#a3a39a]" /><span><span className="text-[#a3a39a]">Compare · </span>{c.label}</span></button>)}
-                {a.image && !beside && <button type="button" onClick={() => { setPart(null); setMarking('draw'); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, 'text-[#a3a39a] hover:bg-white/5 hover:text-white')}><SquareDashed className="h-3.5 w-3.5 shrink-0" />Label a detail</button>}
+                {!readOnly && a.image && !beside && <button type="button" onClick={() => { setPart(null); setMarking('draw'); if (!matchMedia('(min-width: 768px)').matches) setInfo(false); }} className={clsx(row, 'text-[#a3a39a] hover:bg-white/5 hover:text-white')}><SquareDashed className="h-3.5 w-3.5 shrink-0" />Label a detail</button>}
               </div>
             )}
             {(a.image || a.translation) && a.text && (

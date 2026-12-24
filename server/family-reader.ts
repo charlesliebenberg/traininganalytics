@@ -1,0 +1,26 @@
+import { createHash } from 'node:crypto';
+import { Hono } from 'hono';
+import { db, q } from './db';
+
+// A link grants access to one published snapshot. Later private edits stay private.
+db.exec('CREATE TABLE IF NOT EXISTS family_public (link_hash TEXT PRIMARY KEY, data TEXT NOT NULL)');
+const digest = (link: string) => createHash('sha256').update(link).digest('hex');
+const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' };
+
+export const familyReader = new Hono();
+familyReader.get('/:link', (c) => {
+  const row = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', digest(c.req.param('link')));
+  if (!row) return c.json({ error: 'This family link is unavailable.' }, 404);
+  return c.json({ family: JSON.parse(row.data) }, 200, headers);
+});
+
+familyReader.get('/:link/files/:id', (c) => {
+  const row = q.get<{ type: string; data: Uint8Array }>(
+    `SELECT type, data FROM family_files WHERE id = ? AND id IN (
+       SELECT json_extract(a.value, '$.image') FROM family_public p, json_each(p.data, '$.artifacts') a
+       WHERE p.link_hash = ?
+     )`, c.req.param('id'), digest(c.req.param('link')),
+  );
+  if (!row) return c.notFound();
+  return new Response(new Uint8Array(row.data), { headers: { ...headers, 'Content-Type': row.type } });
+});
