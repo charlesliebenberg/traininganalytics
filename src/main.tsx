@@ -91,8 +91,9 @@ function Root() {
       <QueryClientProvider client={queryClient}>
         <RangeProvider>
           <BrowserRouter>
-            <AuthGate>
-              <Routes>
+            <Routes>
+              <Route path="liebenbergs/:share/:view?" element={<PageErrorBoundary resetKey="reader"><Suspense fallback={<Spinner />}><Family /></Suspense></PageErrorBoundary>} />
+              <Route element={<AuthGate><Outlet /></AuthGate>}>
                 <Route element={<PageErrorBoundary resetKey=""><Suspense fallback={<Spinner />}><Outlet /></Suspense></PageErrorBoundary>}>
                   <Route index element={<Start />} />
                   <Route path="family" element={<Family />} />
@@ -124,8 +125,8 @@ function Root() {
                   <Route path="workouts" element={<Moved to={(q) => withQ('/season/workouts', q, { planned: 'planned', template: 'template' })} />} />
                   <Route path="*" element={<Empty title="Page not found"><Link className="text-accent underline" to="/today">Back to today</Link></Empty>} />
                 </Route>
-              </Routes>
-            </AuthGate>
+              </Route>
+            </Routes>
           </BrowserRouter>
           <Toaster />
         </RangeProvider>

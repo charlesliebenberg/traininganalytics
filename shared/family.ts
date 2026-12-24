@@ -283,7 +283,7 @@ export function pathsToRoot(f: Family, id: string): Person[][] {
 }
 
 export function relationship(f: Family, p: Person): string {
-  if (p.id === f.rootId) return 'You';
+  if (p.id === f.rootId) return p.id === 'family-root' ? 'Family tree' : 'You';
   const slots = [...ancestorSlots(f, 0).values()].filter((s) => s.person);
   const own = slots.find((s) => s.person!.id === p.id);
   if (own) return ancestorName(own.gen, p.sex);

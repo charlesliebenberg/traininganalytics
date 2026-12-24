@@ -51,7 +51,7 @@ const Heading = ({ children, action }: { children: ReactNode; action?: ReactNode
 );
 
 export function PersonPanel({ person: p }: { person: Person }) {
-  const { family, openPerson, openArtifact, showInTree, edit } = useFamily();
+  const { family, openPerson, openArtifact, showInTree, edit, readOnly } = useFamily();
   const [tab, setTab] = useState<'story' | 'family' | 'sources' | 'notes'>('story');
   const [pathOpen, setPathOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -89,9 +89,9 @@ export function PersonPanel({ person: p }: { person: Person }) {
             <p className="mt-1 text-[12.5px] text-muted">{[relationship(family, p), lifespan(p)].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className={readOnly ? "mt-5 grid" : "mt-5 grid grid-cols-2 gap-2"}>
           <button type="button" disabled={!inTree} onClick={() => showInTree(p.id)} className="flex h-9 items-center justify-center gap-2 rounded-full bg-inverse text-[12.5px] font-medium text-inverse-ink hover:opacity-90 disabled:opacity-40"><Network className="h-4 w-4" />Find in tree</button>
-          <button type="button" onClick={() => edit({ kind: 'person', id: p.id })} className="flex h-9 items-center justify-center gap-2 rounded-full bg-surface-2 text-[12.5px] font-medium hover:bg-surface-3"><Pencil className="h-3.5 w-3.5" />Edit</button>
+          {!readOnly && <button type="button" onClick={() => edit({ kind: 'person', id: p.id })} className="flex h-9 items-center justify-center gap-2 rounded-full bg-surface-2 text-[12.5px] font-medium hover:bg-surface-3"><Pencil className="h-3.5 w-3.5" />Edit</button>}
         </div>
         <div className="sticky top-0 z-10 -mx-1 mt-4 bg-[#fbfbf8] px-1 py-1.5">
           <div role="tablist" aria-label="Profile sections" className="grid grid-cols-4 rounded-full bg-surface-2 p-0.5">
@@ -107,14 +107,14 @@ export function PersonPanel({ person: p }: { person: Person }) {
                 <div className="rounded-xl bg-[#efeee0] text-[12.5px]">
                   <button type="button" aria-expanded={pathOpen} onClick={() => setPathOpen((o) => !o)} className="flex h-10 w-full items-center gap-2 px-3 text-left">
                     <Route className="h-4 w-4 text-muted" />
-                    <span className="flex-1">{paths.length === 1 ? 'Relationship' : `${paths.length} lines of descent`} to {root.name.split(' ')[0]}</span>
+                    <span className="flex-1">{paths.length === 1 ? 'Relationship' : `${paths.length} lines of descent`} to {readOnly ? 'the family' : root.name.split(' ')[0]}</span>
                     <ChevronRight className={clsx('h-4 w-4 text-muted transition-transform', pathOpen && 'rotate-90')} />
                   </button>
                   {pathOpen && paths.map((line, i) => (
                     <ol key={i} className="border-t border-[#dfddc9] px-3 py-2.5">
                       {line.map((x, j) => (
                         <li key={x.id} className="flex items-baseline gap-2 py-0.5">
-                          <span className="w-36 shrink-0 text-muted">{x.id === root.id ? 'You' : ancestorName(line.length - 1 - j, x.sex)}</span>
+                          <span className="w-36 shrink-0 text-muted">{x.id === root.id ? (readOnly ? 'Family' : 'You') : ancestorName(line.length - 1 - j, x.sex)}</span>
                           <button type="button" className="text-left hover:underline" onClick={() => openPerson(x.id)}>{x.name}</button>
                         </li>
                       ))}
@@ -136,7 +136,7 @@ export function PersonPanel({ person: p }: { person: Person }) {
                   </div>
                 </>
               )}
-              <Heading action={<button type="button" className={roundButton} aria-label="Add an event" onClick={() => edit({ kind: 'event', id: null, personId: p.id })}><Plus className="h-4 w-4" /></button>}>Timeline</Heading>
+              <Heading action={!readOnly && <button type="button" className={roundButton} aria-label="Add an event" onClick={() => edit({ kind: 'event', id: null, personId: p.id })}><Plus className="h-4 w-4" /></button>}>Timeline</Heading>
               {events.length === 0 && <p className="text-[13px] text-muted">No events recorded.</p>}
               <ol className="ml-1 border-l border-line-strong">
                 {events.map((e) => (
@@ -145,7 +145,7 @@ export function PersonPanel({ person: p }: { person: Person }) {
                     <div className="text-[12px] text-muted">{[showDate(e.date) || 'Date unknown', e.placeId && places.get(e.placeId)?.name].filter(Boolean).join(' · ')}</div>
                     <div className="mt-0.5 flex items-start gap-2 text-[13.5px] font-medium">
                       <span className="flex-1">{e.title}</span>
-                      {!e.id.includes(':') && <button type="button" aria-label={`Edit ${e.title}`} className="text-muted hover:text-ink" onClick={() => edit({ kind: 'event', id: e.id })}><Pencil className="h-3.5 w-3.5" /></button>}
+                      {!readOnly && !e.id.includes(':') && <button type="button" aria-label={`Edit ${e.title}`} className="text-muted hover:text-ink" onClick={() => edit({ kind: 'event', id: e.id })}><Pencil className="h-3.5 w-3.5" /></button>}
                     </div>
                     {e.text && <p className="mt-1 text-[13px] leading-5 text-ink-2">{e.text}</p>}
                     {e.artifactIds.map((id) => {
@@ -159,9 +159,9 @@ export function PersonPanel({ person: p }: { person: Person }) {
           )}
           {tab === 'family' && (
             <>
-              {(['fatherId', 'motherId'] as const).some((k) => !p[k]) || kin.parents.length ? <Heading>Parents</Heading> : null}
+              {!readOnly && (['fatherId', 'motherId'] as const).some((k) => !p[k]) || kin.parents.length ? <Heading>Parents</Heading> : null}
               {kin.parents.map((x) => <Row key={x.id} person={x} note={x.id === p.fatherId ? 'Father' : 'Mother'} />)}
-              {(['fatherId', 'motherId'] as const).filter((k) => !p[k]).map((k) => (
+              {!readOnly && (['fatherId', 'motherId'] as const).filter((k) => !p[k]).map((k) => (
                 <button key={k} type="button" onClick={() => edit({ kind: 'person', id: null, child: { id: p.id, as: k } })} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2 text-[13px] text-ink-2 hover:bg-surface-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-line-strong"><Plus className="h-4 w-4" /></span>Add {k === 'fatherId' ? 'father' : 'mother'}
                 </button>
@@ -180,8 +180,8 @@ export function PersonPanel({ person: p }: { person: Person }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-[13px] text-muted">Choose Edit to add a source.</p>)}
-          {tab === 'notes' && (p.notes ? <div className="space-y-3 text-[13.5px] leading-[21px] whitespace-pre-line text-ink-2">{p.notes}</div> : <p className="text-[13px] text-muted">Choose Edit to add a note.</p>)}
+          ) : <p className="text-[13px] text-muted">{readOnly ? 'No sources listed.' : 'Choose Edit to add a source.'}</p>)}
+          {tab === 'notes' && (p.notes ? <div className="space-y-3 text-[13.5px] leading-[21px] whitespace-pre-line text-ink-2">{p.notes}</div> : <p className="text-[13px] text-muted">{readOnly ? 'No notes recorded.' : 'Choose Edit to add a note.'}</p>)}
         </div>
       </div>
     </SidePanel>

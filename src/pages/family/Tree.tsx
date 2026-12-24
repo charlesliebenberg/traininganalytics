@@ -138,7 +138,7 @@ function pedigree(slots: Map<number, Slot>): Card[] {
 /** A deep tree opens on the generations whose names can be read at once; the rest are a tap away. */
 const OPENS = 7;
 export function Tree({ selected, focus }: { selected: string | null; focus: { id: string; n: number } | null }) {
-  const { family, person, openPerson, edit } = useFamily();
+  const { family, person, openPerson, edit, readOnly } = useFamily();
   const slots = useMemo(() => ancestorSlots(family), [family]);
   const deepest = Math.max(0, ...[...slots.values()].map((s) => s.gen));
   const [gens, setGens] = useState<number | null>(null);
@@ -197,7 +197,7 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
 
   const choose = (s: Slot) => (s.person ? openPerson(s.person.id) : edit({ kind: 'person', id: null, child: { id: s.childId!, as: s.slot % 2 ? 'motherId' : 'fatherId' } }));
   const label = (s: Slot) => (s.person ? s.person.name : `Add ${person(s.childId!)!.name}’s ${s.slot % 2 ? 'mother' : 'father'}`);
-  const slotProps = (s: Slot) => ({
+  const slotProps = (s: Slot) => readOnly && !s.person ? {} : ({
     className: 'slot',
     role: 'button',
     tabIndex: 0,
