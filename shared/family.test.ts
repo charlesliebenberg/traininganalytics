@@ -56,4 +56,14 @@ describe('family tree', () => {
     expect(() => readFamily({ people: [{ id: 'a', name: 'A', fatherId: 'b' }, { id: 'b', name: 'B', fatherId: 'a' }] })).toThrow('own ancestor');
     expect(() => readFamily({ people: [{ id: 'a' }, { id: 'a' }] })).toThrow('used twice');
   });
+  it('keeps marks that are on the picture, and comparisons with documents that are there', () => {
+    const mark = { id: 'r', label: 'Seal', x: 0.1, y: 0.1, w: 0.2, h: 0.2 };
+    const f = readFamily({ people: [{ id: 'a', name: 'Ada' }], artifacts: [
+      { id: 'one', title: 'One', regions: [mark, { ...mark, id: 'off', x: 0.9 }], compare: [{ artifactId: 'two', label: 'Same day', here: 'r' }, { artifactId: 'gone' }, { artifactId: 'one' }] },
+      { id: 'two', title: 'Two' },
+    ] });
+    expect(f.artifacts[0]!.regions.map((r) => r.id)).toEqual(['r']);
+    expect(f.artifacts[0]!.compare).toEqual([{ artifactId: 'two', label: 'Same day', here: 'r', there: null }]);
+    expect(f.artifacts[1]).toMatchObject({ regions: [], compare: [], translation: '' });
+  });
 });

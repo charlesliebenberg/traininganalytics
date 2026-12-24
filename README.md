@@ -18,9 +18,9 @@ The site opens on a choice of two: **Training Analytics** (`/today`) and the **F
 
 ### Family tree
 
-One family in five views: a **tree** (a fan chart coloured by grandparent, or a pedigree; drag, pinch or scroll to move over it), the **artifacts** laid out as on a table, each opening in a dark viewer with its source and the people in it, a **timeline** of stories or of every event, **places** on a map drawn from outlines kept with the app, and a written **summary** in chapters. Choosing a person opens their story, family, sources and notes beside any view; ⌘K finds people, places and documents. People, events and documents (with photos) are added and edited in the app, and a dashed place in the tree adds the missing parent. How each person is known (a source, the family's word, a likely match) is kept and shown.
+One family in five views: a **tree** (a fan chart coloured by grandparent, or a pedigree; drag, pinch or scroll to move over it), the **artifacts** (scans, photographs and quoted records) laid out as on a table, each opening in a dark viewer with its source, its words and their translation, the people in it, the parts worth finding marked and zoomed to (mark your own with **Mark a part**), and other documents to compare side by side, a **timeline** of stories or of every event, **places** on a map drawn from outlines kept with the app, and a written **summary** in chapters. Choosing a person opens their story, family, sources and notes beside any view; ⌘K finds people, places and documents. People, events and documents (with photos) are added and edited in the app, and a dashed place in the tree adds the missing parent. How each person is known (a source, the family's word, a likely match) is kept and shown.
 
-The family itself is data, not code: it lives in the database behind the app's password. Import and export it as one JSON file from the **Family Tree** menu. The last 50 saved versions are kept in the `family` table.
+The family itself is data, not code: it lives in the database behind the app's password. An empty tree offers to open a family file once; after that it loads by itself. **Download a copy** in the Family Tree menu saves everything, pictures included, as one JSON file. The last 50 saved versions are kept in the `family` table.
 
 ### Training
 

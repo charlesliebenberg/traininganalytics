@@ -33,6 +33,8 @@ export interface FamilyEvent {
   /** told on the timeline, rather than only listed among all events */
   story: boolean;
 }
+/** A part of a picture worth finding, as fractions of its width and height. */
+export interface Region { id: string; label: string; note: string; x: number; y: number; w: number; h: number }
 export interface Artifact {
   id: string;
   title: string;
@@ -41,10 +43,15 @@ export interface Artifact {
   description: string;
   /** what the document says, word for word */
   text: string;
+  /** the same in English, if it's in another language */
+  translation: string;
   source: Source | null;
   personIds: string[];
   /** a stored picture's id, or in an exported file the picture itself as a data: URL */
   image: string | null;
+  regions: Region[];
+  /** other documents to read beside this one, and why, with the marked part of each to look at */
+  compare: { artifactId: string; label: string; here: string | null; there: string | null }[];
 }
 export interface Place { id: string; name: string; region: string; lat: number; lng: number }
 /** Text in paragraphs; *italics*, and [[personId|words]] for a link to someone. */
@@ -132,11 +139,16 @@ export function readFamily(x: unknown): Family {
     kind: str(a.kind, 80),
     description: str(a.description),
     text: str(a.text, 100_000),
+    translation: str(a.translation, 100_000),
     source: source(a.source),
     personIds: persons(a.personIds),
     image: typeof a.image === 'string' && a.image ? a.image : null,
+    regions: unique(list(a.regions).map((r) => ({ id: str(r.id, 80), label: str(r.label, 200), note: str(r.note, 2000), x: Number(r.x), y: Number(r.y), w: Number(r.w), h: Number(r.h) }))
+      .filter((r) => [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x + r.w <= 1.001 && r.y + r.h <= 1.001), 'marked part'),
+    compare: list(a.compare).map((x) => ({ artifactId: str(x.artifactId, 80), label: str(x.label, 200), here: orNull(x.here), there: orNull(x.there) })),
   })), 'document');
   const artifactIds = new Set(artifacts.map((a) => a.id));
+  for (const a of artifacts) a.compare = a.compare.filter((x) => x.artifactId !== a.id && artifactIds.has(x.artifactId));
   const events = unique(list(o.events).map((e): FamilyEvent => ({
     id: str(e.id, 80),
     date: date(e.date),
