@@ -9,6 +9,8 @@ import { config } from './config';
 import { api } from './api';
 import { applyFamilyEdition } from './family-edition';
 import { familyReader } from './family-reader';
+import { transferEdition } from './wijngaards-transfer';
+import { wijngaards, wijngaardsReader } from './wijngaards';
 import { trainingReader } from './training-reader';
 import { family } from './family';
 import { authEnabled, requireAuth, session } from './auth';
@@ -22,7 +24,10 @@ import { warmEffortSeries } from './efforts';
 import { applyTimezone, athleteTimezone, log } from './db';
 
 applyTimezone(athleteTimezone());
-if (config.production) applyFamilyEdition();
+if (config.production) {
+  applyFamilyEdition();
+  void transferEdition().catch(e=>console.warn('Public family transfer deferred',e.message));
+}
 
 const app = new Hono();
 
@@ -31,10 +36,12 @@ const origins = new Set([config.publicUrl, ...config.corsOrigins]);
 app.use('/api/*', cors({ origin: (o) => (origins.has(o) ? o : null), credentials: true }));
 app.use('/api/*', compress());
 app.route('/api/family-reader', familyReader);
+app.route('/api/wijngaards-reader', wijngaardsReader);
 app.route('/api/training-reader', trainingReader);
 app.use('/api/*', requireAuth);
 app.route('/api/session', session);
 app.route('/api/family', family);
+app.route('/api/wijngaards', wijngaards);
 app.route('/api', api);
 // an unknown API path is an error, not the app's HTML shell (which a client would take for success)
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
@@ -54,7 +61,8 @@ if (existsSync(dist)) {
   const index = readFileSync(resolve(dist, 'index.html'), 'utf8');
   app.get('*', (c) => {
     c.header('Cache-Control', 'no-cache');
-    if (c.req.path === '/training' || c.req.path.startsWith('/liebenbergs/')) {
+    if (c.req.path === '/training' || c.req.path.startsWith('/liebenbergs/') ||
+        c.req.path === '/wijngaards' || c.req.path.startsWith('/wijngaards/')) {
       c.header('Referrer-Policy', 'no-referrer');
       c.header('X-Robots-Tag', 'noindex, nofollow');
     }
