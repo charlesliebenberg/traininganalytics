@@ -11,6 +11,8 @@ export interface Source { title: string; url: string | null; note: string | null
 export interface Person {
   id: string;
   name: string;
+  /** Other names used by relatives or in the records. */
+  otherNames?: string[];
   sex: Sex;
   /** 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', with an optional 'c. ' in front */
   born: string | null;
@@ -100,6 +102,9 @@ export function readFamily(x: unknown): Family {
   const people = unique(list(o.people).map((p): Person => ({
     id: str(p.id, 80),
     name: str(p.name, 200).trim() || 'Unknown',
+    ...(Array.isArray(p.otherNames) && {
+      otherNames: [...new Set(p.otherNames.map((name) => str(name, 200).trim()).filter(Boolean))],
+    }),
     sex: p.sex === 'm' || p.sex === 'f' ? p.sex : null,
     born: date(p.born),
     died: date(p.died),

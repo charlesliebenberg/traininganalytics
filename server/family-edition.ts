@@ -11,7 +11,7 @@ type Changes = { [K in 'people' | 'events' | 'artifacts' | 'places' | 'chapters'
 
 // Each release contains only changed fields. Opening it needs the exact prior
 // document(s), including file IDs. Anyone with those copies can read the changes.
-function unpack(file: string, context: string, original: Family | [Family, Family], maxOutputLength = 1024 * 1024): Changes {
+function unpack<T = Changes>(file: string, context: string, original: Family | [Family, Family], maxOutputLength = 1024 * 1024): T {
   const data = readFileSync(new URL(file, import.meta.url));
   const key = hkdfSync('sha256', Buffer.from(JSON.stringify(original)), data.subarray(0, 32), context, 32);
   const box = createDecipheriv('aes-256-gcm', key, data.subarray(32, 44));
@@ -43,6 +43,19 @@ export function applyFamilyEdition() {
         const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
         if (!published) return false;
         const base = readFamily(JSON.parse(published.data));
+        if (base.people.length === 573) {
+          // The two editions have different people and ordering. Never apply
+          // changes from one edition to the other.
+          const owner = readFamily(JSON.parse(row.data));
+          const edits = unpack<{ owner: Changes; published: Changes }>(
+            './family-names.bin', 'family-names-6-to-7', [owner, base],
+          );
+          const next = updatedFamily(owner, edits.owner);
+          const nextPublic = updatedFamily(base, edits.published);
+          q.run('INSERT INTO family (rev, data) VALUES (?, ?)', row.rev + 1, JSON.stringify(next));
+          q.run('UPDATE family_public SET data = ? WHERE link_hash = ?', JSON.stringify(nextPublic), LIEBENBERG_EDITION);
+          return true;
+        }
         if (base.people.length !== 206) return false;
         // The owner revision is used only to open this release. Apply the edits
         // exclusively to the previous public snapshot, including its redactions.

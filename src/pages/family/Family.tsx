@@ -235,7 +235,9 @@ function Finder({ onClose }: { onClose: () => void }) {
     const words = fold(text).split(/\s+/).filter(Boolean);
     const hit = (...t: (string | null | undefined)[]) => words.every((w) => fold(t.join(' ')).includes(w));
     return [
-      ...family.people.filter(p=>charts ? hit(p.name,lifespan(p),aliases[p.id]) : hit(p.name,lifespan(p),connection(p).label)).slice(0, words.length ? undefined : 40).map(p=>({
+      ...family.people.filter((p) => hit(
+        p.name, p.otherNames?.join(' '), lifespan(p), charts ? aliases[p.id] : connection(p).label,
+      )).slice(0, words.length ? undefined : 40).map(p=>({
         id:p.id,icon:<Avatar person={p} size={30}/>,label:p.name,hint:[connection(p).label,lifespan(p)].filter(Boolean).join(' · '),run:()=>openPerson(p.id)
       })),
       ...family.chapters.filter(c=>charts && words.length && hit(c.title,c.line,c.year,plain(family,c.body))).slice(0,8).map(c=>({
