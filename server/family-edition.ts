@@ -39,14 +39,16 @@ export function applyFamilyEdition() {
   try {
     return transaction(() => {
       const row = q.get<{ rev: number; data: string }>('SELECT rev, data FROM family ORDER BY rev DESC LIMIT 1');
-      if (row?.rev === 4) {
+      if (row?.rev === 4 || row?.rev === 5) {
         const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
         if (!published) return false;
         const privateBase = readFamily(JSON.parse(row.data));
         const publicBase = readFamily(JSON.parse(published.data));
         // Both prior editions must match. Apply the same edits independently so
         // private root details and certificate fields cannot enter the public copy.
-        const changes = unpack('./family-paternal.bin', 'family-paternal-4-to-5', [privateBase, publicBase]);
+        const changes = row.rev === 5
+          ? unpack('./family-roux.bin', 'family-roux-5-to-6', [privateBase, publicBase])
+          : unpack('./family-paternal.bin', 'family-paternal-4-to-5', [privateBase, publicBase]);
         const next = updatedFamily(privateBase, changes);
         const nextPublic = updatedFamily(publicBase, changes);
         q.run('INSERT INTO family (rev, data) VALUES (?, ?)', row.rev + 1, JSON.stringify(next));
