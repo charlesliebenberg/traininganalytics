@@ -8,7 +8,7 @@ import { db, q, transaction } from './db';
 
 type Reading = Record<string, { records: string[]; images: string[]; caption: string; part: string }>;
 type Release = {
-  changes: Pick<Family, 'people' | 'chapters' | 'events' | 'artifacts'>;
+  changes: Pick<Family, 'people' | 'chapters' | 'events' | 'artifacts'> & Partial<Pick<Family, 'places'>>;
   reading: Reading;
   guide: string;
   book: string;
@@ -25,8 +25,11 @@ if (!q.get("SELECT 1 FROM pragma_table_info('wijngaards_public_documents') WHERE
 // As with the Liebenberg editions, the package is bound to the exact previous
 // publication. The previous edition is public. This is not a confidentiality
 // boundary. Only approved public changes and documents belong in this file.
+export const editions = ['nicole', 'versailles', 'garbe'] as const;
+
 function loadRelease(base: Family, revision: number): Release {
-  const name = revision === 1 ? 'nicole' : 'versailles';
+  const name = editions[revision - 1];
+  if (!name) throw new Error('Unknown Wijngaards edition');
   const data = readFileSync(new URL(`./wijngaards-${name}.bin`, import.meta.url));
   const key = hkdfSync('sha256', Buffer.from(JSON.stringify(base)), data.subarray(0, 32), `wijngaards-${name}-1`, 32);
   const box = createDecipheriv('aes-256-gcm', key, data.subarray(32, 44));
@@ -59,6 +62,7 @@ export function applyWijngaardsEdition(load: (base: Family, revision: number) =>
       chapters: revise(base.chapters, changes.chapters),
       artifacts: revise(base.artifacts, changes.artifacts),
       events: revise(base.events, changes.events),
+      places: revise(base.places, changes.places ?? []),
     };
     const byId = new Map(next.artifacts.map(a => [a.id, a]));
     const pictures = (f: Family) => f.artifacts.filter(a => a.image).map(a => [a.id, a.image]);

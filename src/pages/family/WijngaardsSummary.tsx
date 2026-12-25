@@ -154,7 +154,7 @@ export function WijngaardsSummary(){
               <p className={'reader-body serif'+(t.startsWith('3116 ')?' reader-roll':'')}>{rich(t)}</p>
               {j===(c.id==='paper' && paragraphs.length>1 ? 1 : 0)&&g.images.length>0&&<Facsimile items={g.images} caption={g.caption}/>}
             </div>)}
-            {c.id==='paris-family' && <WijngaardsResource kind="guide" />}
+            {(c.id==='paris-family' || c.id==='garbe-henry') && <WijngaardsResource kind="guide" />}
             {g.records.length>0 && <details className="reader-evidence no-print">
               <summary>Records for this chapter <span>{g.records.length}</span></summary>
               {g.records.map(a=><button key={a.id} type="button" onClick={()=>openArtifact(a.id)}>
@@ -167,7 +167,8 @@ export function WijngaardsSummary(){
         <footer className="reader-end">
           <h2 className="serif">A note on the sources</h2>
           <p>Family memories supply the familiar names and the connections closest to home. For earlier generations, the records include civil and parish indexes, newspaper announcements, census transcriptions and published genealogies. An entry can establish a date without proving who someone’s parents were.</p>
-          <p>In particular, the link between the Paris family and the Dutch couple in the 1969 notice remains probable. The accounts of Java draw on John Wijngaards’s memoirs and albums alongside wartime records.</p>
+          {chapters.some(c=>c.id==='garbe-henry') && <p>The family supplied the names of Nicole’s parents. Their identification with the couple who married in La Rochelle in 1940 is provisional. The earlier branches depend on that match.</p>}
+          <p>The link between the Paris family and the Dutch couple in the 1969 notice remains probable. The accounts of Java draw on John Wijngaards’s memoirs and albums alongside wartime records.</p>
           <button type="button" className="no-print underline" onClick={()=>visit(-1)}>Return to the beginning ↑</button>
         </footer>
       </article>

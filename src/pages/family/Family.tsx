@@ -191,7 +191,7 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
             <MenuItem onClick={()=>nav(base+'/groups')}>Family groups</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=french')}>French households</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=dutch')}>Dutch registers</MenuItem>
-            {charts.some(c=>c.id==='nicole') && <MenuItem onClick={()=>{setFocus(null);nav(base+'?branch=nicole')}} hint={branch==='nicole'?'✓':''}>Nicole Garde · family</MenuItem>}
+            {charts.filter(c=>c.id==='nicole').map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(base+'?branch=nicole')}} hint={branch==='nicole'?'✓':''}>{c.label}</MenuItem>)}
             <WijngaardsResource menu kind="guide" />
             <WijngaardsResource menu kind="book" />
             {charts.filter(c=>c.id!=='nicole').map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(c.id===data.family.rootId?base:base+'?branch='+c.id)}} hint={c.id===chart?.id?'✓':''}>{c.label}</MenuItem>)}

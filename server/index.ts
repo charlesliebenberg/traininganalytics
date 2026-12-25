@@ -10,7 +10,7 @@ import { api } from './api';
 import { applyFamilyEdition } from './family-edition';
 import { familyReader } from './family-reader';
 import { wijngaards, wijngaardsReader } from './wijngaards';
-import { applyWijngaardsEdition, wijngaardsDocuments } from './wijngaards-edition';
+import { applyWijngaardsEdition, editions as wijngaardsEditions, wijngaardsDocuments } from './wijngaards-edition';
 import { trainingReader } from './training-reader';
 import { family } from './family';
 import { authEnabled, requireAuth, session } from './auth';
@@ -27,7 +27,7 @@ applyTimezone(athleteTimezone());
 if (config.production) {
   applyFamilyEdition();
   try {
-    for (const revision of [1, 2]) {
+    for (let revision = 1; revision <= wijngaardsEditions.length; revision++) {
       if (applyWijngaardsEdition(undefined, revision)) console.info('Published Wijngaards edition', revision);
     }
   } catch {

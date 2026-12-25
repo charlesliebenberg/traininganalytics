@@ -68,7 +68,7 @@ export function PersonPanel({ person: p }: { person: Person }) {
 
   const events = allEvents(family).filter((e) => e.personIds.includes(p.id)).sort((a, b) => byDate(a.date, b.date));
   const mentions = family.chapters.filter(c=>charts && (c.body.includes('[['+p.id+'|') || c.body.includes('[['+p.id+']]')));
-  const provisionalChild = (x:Person) => x.standing==='likely' || ['carel','agatha'].includes(p.id) && x.id!=='zuilenbaby';
+  const provisionalChild = (x:Person) => x.standing==='likely' || p.standing==='likely' && (x.id==='garde-f' || x.id==='garde-m') || ['carel','agatha'].includes(p.id) && x.id!=='zuilenbaby';
   const artifacts = family.artifacts.filter((a) => a.personIds.includes(p.id));
   const kin = relatives(family, p, !!charts);
   const chart = charts && chartOf(charts,p.id,family.rootId);
@@ -111,7 +111,7 @@ export function PersonPanel({ person: p }: { person: Person }) {
         {nicoleLine && family.rootId !== 'nicole' &&
           <Link className="mt-3 block rounded-xl border border-line-strong p-3 hover:bg-surface-2" to={base+'?branch=nicole'}>
             <span className="flex items-center justify-between text-sm font-medium text-accent">Explore Nicole’s family <ChevronRight size={16}/></span>
-            <span className="mt-1 block text-xs leading-5 text-ink-2">Parents, siblings, children and grandchildren</span>
+            <span className="mt-1 block text-xs leading-5 text-ink-2">Parents, earlier generations, siblings and descendants</span>
           </Link>}
         {p.id !== root.id && (!charts || inTree) && (
           <div className="mt-4 rounded-xl bg-[#efeee0] text-[12.5px]">

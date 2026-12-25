@@ -23,6 +23,12 @@ const registers = [
 
 // A census can establish a household without identifying both biological parents.
 const households = [
+  ['La Rochelle · 1940','A possible match for Nicole’s parents','garde-f garde-m','nicole mf gerard garde-alain garde1 garde2 garde3','The family names Jacqueline and Arnold Garbe. A marriage notice pairs Jacqueline Henry with Arnauld Garbe. The link to the household below remains provisional.','garbe-wedding'],
+  ['Sainte-Marie-de-Ré · 1920','A sailor and a seamstress','gh-2 gh-3','garde-m gh-edouard','Family trees identify Jacqueline Henry as a daughter of this couple and a sister of Édouard. Her link to Nicole still needs a civil record.','henry-lebon'],
+  ['Sainte-Marie-de-Ré · 1890','Joséphine and Just','gh-side-7 gh-side-10','gh-cousin-0 gh-cousin-1 gh-cousin-2','The first of three marriages between the Henry and Gilardy siblings. Children of the different couples shared all four grandparents.','gh-wedding-1890'],
+  ['Sainte-Marie-de-Ré · September 1896','Fébronie and Julien','gh-side-9 gh-side-13','gh-cousin-3 gh-cousin-4','The bride’s brother Polydore and the groom’s brother Just were witnesses.','gh-wedding-1896'],
+  ['Sainte-Marie-de-Ré · December 1896','Polydore and Justine','gh-4 gh-5','gh-2 gh-side-0 gh-side-1 gh-side-2 gh-side-3 gh-side-4','Polydore was the brother of Joséphine and Fébronie. Justine’s brothers were their husbands. Her surname appears as both Girardy and Gilardy.','henry-gilardy'],
+  ['Sainte-Marie-de-Ré · 1882','Jacques and Adélina','gh-6 gh-7','gh-emile-volcy gh-alice-claire gh-3','Adélina worked as a seamstress, as did her daughter Marcelline. Jacques and his father were both stonemasons.','bernard-lebon'],
   ['Neufchâteau · 1936','Pol and Mathilde','bo0 bo1','fr-gast fr-paul fr-pierre bogard fr-roger fr-marie fr-michel','The index also lists a daughter named Simone. Gaston and Paulette lived with Pol before his marriage to Mathilde. The record leaves several mothers unnamed.','bogard36'],
   ['Rollainville · 1896','Auguste and Maria','bo2 bo3','fr-rob fr-marg bo0','Pol, the future railwayman, is two years old. The birthplace and age help distinguish him from other Bogards.','bogard96'],
   ['Chalvraines · 1921–1936','Edmond and Camille','edmond camille','rene-leg g-leg claudine colette','The 1921 return has René Edmond. Germaine appears in 1926. By 1936 Claudine and Colette have joined them.','legroll'],
@@ -48,7 +54,7 @@ const groups = [
   ['Soulet', 'Christelle and Arnaud', ['christelle arnaud','abiline odon emilie claire']],
   ['Laniray', 'Cendrine and Yann', ['cendrine yann','loic erwan paul']],
   ['Laniray and Piriou', 'Xavier and Claudine', ['lan-xavier lan-claudine','yann lan-marc lan-pierre']],
-  ['Garde', 'Nicole and her siblings', ['garde-f garde-m','nicole mf gerard garde-alain garde1 garde2 garde3']],
+  ['Garbe', 'Nicole and her siblings', ['garde-f garde-m','nicole mf gerard garde-alain garde1 garde2 garde3']],
   ['Wijngaards', 'Carel’s Dutch family', ['carel agatha','carel43 frida third zuilenbaby']],
   ['Germany', 'Frida and Hans', ['frida hans','visque']],
   ['Wijngaards and Beek', 'Carel and Hendrika', ['nl-cj nl-hendrika','java-rika java-niek carel java-mathieu java-truus']],
@@ -82,7 +88,7 @@ export function WijngaardsKin(){
     'Quentin’s brother':'Carel and Pablo have the same father and different mothers.',
     'Cendrine and Yann':'Loïc, Erwan and Paul are the sons of Cendrine and her former husband Yann.',
     'Xavier and Claudine':'Yann’s family in Brittany is part of the ancestry of Loïc, Erwan and Paul.',
-    'Nicole and her siblings':'Nicole Garde was one of seven children. The names of three siblings are still unknown.',
+    'Nicole and her siblings':'Nicole was one of seven children. The names of three siblings are still unknown.',
     'Carel’s Dutch family':'The identification of Carel and Agatha as the parents of the three surviving children is probable. The 1946 stillbirth is documented.',
     'Frida and Hans':'The family is uncertain whether the couple had a daughter named Visque.',
     'Carel and Hendrika':'Their sons Niek and Carel were teachers. Niek worked in Java and Carel in the Netherlands.',
@@ -100,7 +106,7 @@ export function WijngaardsKin(){
     'java-john':'John', 'java-truus':'Truus', 'java-carel':'Carel · 1934', third:'Other sibling',
     visque:'Visque ?', zuilenbaby:'Child · 1946', 'berkum-j':'Johannes', 'berkum-h':'Helena'
   };
-  const frenchGroups=households.filter(([, ,adults,relatives])=>known(adults).length && known(relatives).length);
+  const frenchGroups=households.filter(([, ,adults,relatives])=>known(adults).length && known(relatives).length && (adults!=='garde-f garde-m' || hasRecord('garbe-wedding')));
   const dutchGroups=registers.filter(([,f,m])=>person(f) && person(m));
   const familyGroups=groups.filter(([, ,rows])=>known(rows[0]).length && rows.slice(1).some(r=>known(r).length));
   const hasGroups=!!(french?frenchGroups:dutch?dutchGroups:familyGroups).length;
@@ -135,7 +141,7 @@ export function WijngaardsKin(){
           })}
         </div>)}
         <p className="text-sm leading-6 text-ink-2">{note}</p>
-        {record && hasRecord(record) && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact(record)}>Open the census entry</button>}
+        {record && hasRecord(record) && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact(record)}>Open the record</button>}
       </article>
     ) : dutch ? dutchGroups.map(([line,f,m,note])=>{
       const parents=known(f+' '+m);

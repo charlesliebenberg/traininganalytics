@@ -178,7 +178,16 @@ describe('Wijngaards publication', () => {
     expect(await (await request(reader)).json()).toEqual(updated);
     expect(await (await owner(editor)).json()).toEqual({ rev: 3, ...updated });
     expect(await (await request(doc + 'nicole')).text()).toBe(newGuide);
-    for (const i of [1, 2]) expect(applyWijngaardsEdition(publish, i)).toBe(false);
+    const place = { id: 're', name: 'Sainte-Marie-de-Ré', region: 'France', lat: 46.15, lng: -1.31 };
+    const event = { id: 'wedding', title: 'Wedding', text: '', date: '1920', personIds: [next.id],
+      artifactIds: [], placeId: place.id, story: true };
+    expect(applyWijngaardsEdition(() => ({ ...publish(), changes: {
+      ...changes, people: [], places: [place], events: [event],
+    } }), 3)).toBe(true);
+    const third = { family: { ...updated.family, places: [...family.places, place], events: [event] }, reading: {} };
+    expect(await (await request(reader)).json()).toEqual(third);
+    expect(await (await owner(editor)).json()).toEqual({ rev: 4, ...third });
+    for (const i of [1, 2, 3]) expect(applyWijngaardsEdition(publish, i)).toBe(false);
   });
 
   it('preserves a newer private draft across subsequent publications', async () => {
