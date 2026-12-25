@@ -129,3 +129,66 @@ describe('Wijngaards editions', () => {
     expect((await request(reader + '/files/print.jpg')).status).toBe(200);
   });
 });
+
+describe('Wijngaards publication', () => {
+  const guide = '<!DOCTYPE html><title>Research</title><script>void 0</script>';
+  const book = Buffer.from('%PDF-1.7\n%%EOF');
+  const changes = {
+    people: [{ ...family.people[0]!, story: 'Revised' }], events: [], artifacts: [], chapters: [],
+  };
+  const publish = () => ({ changes, reading: {}, guide, book: book.toString('base64') });
+  const doc = '/wijngaards/public/';
+
+  it('updates both identical editions once and serves the two public documents only', async () => {
+    const { applyWijngaardsEdition } = await import('./wijngaards-edition');
+    expect(applyWijngaardsEdition(publish)).toBe(false);
+    install(family, reading, files);
+    expect(applyWijngaardsEdition(publish)).toBe(true);
+    expect(applyWijngaardsEdition(() => { throw new Error('Already installed'); })).toBe(false);
+    const revised = { family: { ...family, people: changes.people }, reading: {} };
+    expect(await (await request(reader)).json()).toEqual(revised);
+    expect(await (await owner(editor)).json()).toEqual({ rev: 2, ...revised });
+    const page = await request(doc + 'nicole');
+    expect(await page.text()).toBe(guide);
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'sha256-");
+    expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+    const pdf = await request(doc + 'book.pdf');
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('x-robots-tag')).toContain('noindex');
+    expect(Buffer.from(await pdf.arrayBuffer())).toEqual(book);
+    expect((await request(doc + 'nicole', { method: 'PUT' })).ok).toBe(false);
+    expect((await request(reader + '/files/book.pdf')).status).toBe(404);
+  });
+
+  it('leaves a modified editor alone and never includes it in the public update', async () => {
+    const { applyWijngaardsEdition } = await import('./wijngaards-edition');
+    install(family, reading, files);
+    const draft = { ...family, title: 'Private', people: [{ ...family.people[0]!, notes: 'Owner only' }] };
+    expect((await save(1, draft)).ok).toBe(true);
+    expect(applyWijngaardsEdition(base => {
+      expect(base).toEqual(family);
+      return publish();
+    })).toBe(true);
+    expect(await (await owner(editor)).json()).toMatchObject({ rev: 2, family: draft });
+    expect(await (await request(reader)).json()).toEqual({ family: { ...family, people: changes.people }, reading: {} });
+    expect((await request(editor)).status).toBe(401);
+  });
+
+  it('rejects broken or mismatched updates without partially publishing', async () => {
+    const { applyWijngaardsEdition } = await import('./wijngaards-edition');
+    install(family, reading, files);
+    expect(() => applyWijngaardsEdition(() => { throw new Error('Wrong base'); })).toThrow();
+    expect(() => applyWijngaardsEdition(() => ({ ...publish(), book: '' }))).toThrow();
+    const { db } = await import('./db');
+    db.exec("CREATE TEMP TRIGGER fail_document BEFORE INSERT ON wijngaards_public_documents BEGIN SELECT RAISE(ABORT,'disk error'); END;");
+    try {
+      expect(() => applyWijngaardsEdition(publish)).toThrow('disk error');
+    } finally {
+      db.exec('DROP TRIGGER fail_document');
+    }
+    expect(await (await owner(editor)).json()).toEqual({ rev: 1, family, reading });
+    expect(await (await request(reader)).json()).toEqual({ family, reading });
+    expect((await request(doc + 'nicole')).status).toBe(404);
+    expect((await request(doc + 'book.pdf')).status).toBe(404);
+  });
+});

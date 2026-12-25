@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import {useFamily, Avatar} from './context';
+import { WijngaardsResource } from './WijngaardsResource';
 
 import { byDate, type Person } from '../../../shared/family';
 
@@ -43,7 +44,7 @@ const households = [
 const groups = [
   ['Wijngaards', 'Quentin and Sandrine', ['quentin sandrine','leontine jules rosalie']],
   ['Wijngaards', 'Carel and Nicole', ['carel43 nicole','carel68 christelle cendrine quentin']],
-  ['Wijngaards', 'Quentin’s brother', ['carel68','carelyoung pablo']],
+  ['Wijngaards', 'Quentin’s brother', ['carel68','carelyoung mother-carelyoung','pablo mother-pablo']],
   ['Soulet', 'Christelle and Arnaud', ['christelle arnaud','abiline odon emilie claire']],
   ['Laniray', 'Cendrine and Yann', ['cendrine yann','loic erwan paul']],
   ['Laniray and Piriou', 'Xavier and Claudine', ['lan-xavier lan-claudine','yann lan-marc lan-pierre']],
@@ -94,7 +95,7 @@ export function WijngaardsKin(){
     'Alain and Jocelyne':'Léontine, Jules and Rosalie are Sandrine’s children. Chloé is Aline’s daughter.'
   };
   const labels:Record<string,string>={
-    carel43:'Carel · 1943', carel68:'Carel · Quentin’s brother', carelyoung:'Carel · his son',
+    carel43:'Carel · 1943', carel68:'Carel · Quentin’s brother', carelyoung:'Young Carel',
     carel:'Carel · 1915', 'nl-cj':'Carel · 1878', 'java-niek':'Niek', 'java-dietze':'Dietze',
     'java-john':'John', 'java-truus':'Truus', 'java-carel':'Carel · 1934', third:'Other sibling',
     visque:'Visque ?', zuilenbaby:'Child · 1946', 'berkum-j':'Johannes', 'berkum-h':'Helena'
@@ -164,6 +165,8 @@ export function WijngaardsKin(){
       {notes[title] && <p className="mt-1 text-sm leading-6 text-ink-2">{notes[title]}</p>}
       {title==='Xavier and Claudine' && person('yann') && <Link className="mt-3 block text-sm text-accent underline" to={target('','branch','yann')}>Explore Yann’s family</Link>}
       {title==='Carel and Nicole' && person('quentin') && <Link className="mt-3 block text-sm text-accent underline" to={target('','branch','quentin')}>Explore Quentin’s family</Link>}
+      {title==='Carel and Nicole' && <WijngaardsResource kind="book" />}
+      {title==='Nicole and her siblings' && <WijngaardsResource kind="guide" />}
       {title==='Niek and Dietze' && hasRecord('java-register') && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact('java-register')}>Read the camp register</button>}
       {title==='Carel’s Dutch family' && hasRecord('households') && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact('households')}>See the 1969 notice</button>}
     </article>)}

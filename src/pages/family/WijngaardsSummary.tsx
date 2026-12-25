@@ -6,6 +6,7 @@ import type { Artifact, Family } from '../../../shared/family';
 import { Menu, MenuItem } from '../../components/ui';
 import { Controls, pictureUrl, useFamily } from './context';
 import { download } from './transfer';
+import { WijngaardsResource } from './WijngaardsResource';
 
 /** *italics* and [[id|words]] in a chapter's text. */
 function useRich() {
@@ -136,6 +137,10 @@ export function WijngaardsSummary(){
           <h1 className="serif">{title}</h1>
           {cover?.image && <Facsimile cover items={[cover]} caption="Neufchâteau, seen from a distance. The two churches on the skyline both have a place in this story."/>}
           <p className="reader-hint no-print">Select an underlined name to meet the person.{guide.some(g=>g.records.length || g.images.length) && ' Open a clipping or a chapter’s records to see the evidence.'}</p>
+          <div className="no-print flex flex-wrap gap-x-6 text-left">
+            <WijngaardsResource kind="guide" />
+            <WijngaardsResource kind="book" />
+          </div>
         </header>
         {chapters.map((c,i)=>{
           const g=guide[i];
@@ -149,6 +154,7 @@ export function WijngaardsSummary(){
               <p className={'reader-body serif'+(t.startsWith('3116 ')?' reader-roll':'')}>{rich(t)}</p>
               {j===(c.id==='paper' && paragraphs.length>1 ? 1 : 0)&&g.images.length>0&&<Facsimile items={g.images} caption={g.caption}/>}
             </div>)}
+            {c.id==='paris-family' && <WijngaardsResource kind="guide" />}
             {g.records.length>0 && <details className="reader-evidence no-print">
               <summary>Records for this chapter <span>{g.records.length}</span></summary>
               {g.records.map(a=><button key={a.id} type="button" onClick={()=>openArtifact(a.id)}>
@@ -186,6 +192,7 @@ export function WijngaardsSummary(){
       <Menu className="!top-auto bottom-full mb-2" label="Print or download the family story" button={({ toggle, open }) => (
         <button type="button" onClick={toggle} aria-label="Print or download" aria-expanded={open} className="pill flex h-10 items-center gap-2 px-4 text-[12.5px]"><Download className="h-4 w-4" /><span className="hidden sm:inline">Print or download</span><ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
       )}>
+        <WijngaardsResource menu kind="book" />
         <MenuItem icon={<Printer />} onClick={() => setTimeout(() => window.print(), 50)}>Print or save as PDF</MenuItem>
         <MenuItem icon={<FileText />} onClick={() => download(title+'.md', markdown(family,guide), 'text/markdown')}>Story with sources (.md)</MenuItem>
       </Menu>

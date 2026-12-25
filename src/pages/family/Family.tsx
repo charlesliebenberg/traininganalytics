@@ -18,6 +18,7 @@ import { Timeline } from './Timeline';
 import { Summary, plain } from './Summary';
 import { WijngaardsSummary } from './WijngaardsSummary';
 import { WijngaardsKin } from './WijngaardsKin';
+import { WijngaardsResource } from './WijngaardsResource';
 import { aliases, chartOf, createCharts } from './wijngaards';
 import { Editor } from './Editor';
 import { exportTree, importTree } from './transfer';
@@ -180,13 +181,15 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
             {!empty && <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Update from a file</MenuItem>}
             {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(storedFamily, endpoint).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
           </Menu>}
-          {charts && !empty && view==='tree' && <Menu align="left" label="Family branches and groups" button={({toggle,open:o})=>(
+          {charts && !empty && view==='tree' && <Menu align="left" label="Family branches and groups" className="max-h-[calc(100dvh-180px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain" button={({toggle,open:o})=>(
             <button type="button" className="pill flex h-9 max-w-[190px] items-center gap-1.5 px-3 text-[12.5px]" aria-expanded={o} onClick={toggle}>
               {branch?chart?.title:'Branches and relatives'}<ChevronDown size={14}/>
             </button>)}>
             <MenuItem onClick={()=>nav(base+'/groups')}>Family groups</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=french')}>French households</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=dutch')}>Dutch registers</MenuItem>
+            <WijngaardsResource menu kind="guide" />
+            <WijngaardsResource menu kind="book" />
             {charts.map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(c.id===data.family.rootId?base:base+'?branch='+c.id)}} hint={c.id===chart?.id?'✓':''}>{c.label}</MenuItem>)}
           </Menu>}
           </div>

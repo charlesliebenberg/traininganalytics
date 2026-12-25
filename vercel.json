@@ -4,6 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/wijngaards/public/nicole", "destination": "https://traininganalytics-api.onrender.com/wijngaards/public/nicole" },
+    { "source": "/wijngaards/public/book.pdf", "destination": "https://traininganalytics-api.onrender.com/wijngaards/public/book.pdf" },
     { "source": "/api/:path*", "destination": "https://traininganalytics-api.onrender.com/api/:path*" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ],

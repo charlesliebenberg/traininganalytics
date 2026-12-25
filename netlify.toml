@@ -12,6 +12,16 @@
   status = 200
   force = true
 
+[[redirects]]
+  from = "/wijngaards/public/nicole"
+  to = "https://traininganalytics-api.onrender.com/wijngaards/public/nicole"
+  status = 200
+
+[[redirects]]
+  from = "/wijngaards/public/book.pdf"
+  to = "https://traininganalytics-api.onrender.com/wijngaards/public/book.pdf"
+  status = 200
+
 # A built file that isn't there (an old chunk, after a deploy) is missing, not the app's page.
 # Like every rule here, it only applies when no file exists at the path.
 [[redirects]]

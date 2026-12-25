@@ -10,6 +10,7 @@ import { api } from './api';
 import { applyFamilyEdition } from './family-edition';
 import { familyReader } from './family-reader';
 import { wijngaards, wijngaardsReader } from './wijngaards';
+import { applyWijngaardsEdition, wijngaardsDocuments } from './wijngaards-edition';
 import { trainingReader } from './training-reader';
 import { family } from './family';
 import { authEnabled, requireAuth, session } from './auth';
@@ -23,7 +24,14 @@ import { warmEffortSeries } from './efforts';
 import { applyTimezone, athleteTimezone, log } from './db';
 
 applyTimezone(athleteTimezone());
-if (config.production) applyFamilyEdition();
+if (config.production) {
+  applyFamilyEdition();
+  try {
+    if (applyWijngaardsEdition()) console.info('Published the Wijngaards research update.');
+  } catch {
+    console.warn('Wijngaards publication skipped. The previous edition was preserved.');
+  }
+}
 
 const app = new Hono();
 
@@ -31,6 +39,7 @@ const app = new Hono();
 const origins = new Set([config.publicUrl, ...config.corsOrigins]);
 app.use('/api/*', cors({ origin: (o) => (origins.has(o) ? o : null), credentials: true }));
 app.use('/api/*', compress());
+app.route('/wijngaards/public', wijngaardsDocuments);
 app.route('/api/family-reader', familyReader);
 app.route('/api/wijngaards-reader', wijngaardsReader);
 app.route('/api/training-reader', trainingReader);
