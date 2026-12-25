@@ -139,15 +139,15 @@ function pedigree(slots: Map<number, Slot>): Card[] {
 }
 
 // ---------- the view ----------
-/** A deep tree opens on the generations whose names can be read at once; the rest are a tap away. */
-const OPENS = 7;
 export function Tree({ selected, focus }: { selected: string | null; focus: { id: string; n: number } | null }) {
   const { family, person, openPerson, edit, readOnly, charts } = useFamily();
   const slots = useMemo(() => ancestorSlots(family), [family]);
   const deepest = Math.max(0, ...[...slots.values()].map((s) => s.gen));
   const [gens, setGens] = useState<number | null>(null);
   const [kind, setKind] = useState<'fan' | 'pedigree'>('fan');
-  const shown = Math.min(gens ?? (window.innerWidth < 640 ? 3 : charts ? 6 : OPENS), deepest);
+  const openingGenerations = charts ? (window.innerWidth < 640 ? 4 : 7) : 10;
+  // The centre person counts as the first generation, but occupies depth zero.
+  const shown = Math.min(gens ?? (openingGenerations - 1), deepest);
   const visible = useMemo(() => new Map([...slots].filter(([, s]) => s.gen <= shown)), [slots, shown]);
   const wedges = useMemo(() => (kind === 'fan' ? fan(visible) : []), [visible, kind]);
   const cards = useMemo(() => (kind === 'pedigree' ? pedigree(visible) : []), [visible, kind]);
