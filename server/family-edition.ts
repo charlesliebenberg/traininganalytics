@@ -1,4 +1,4 @@
-import { createDecipheriv, hkdfSync } from 'node:crypto';
+import { createDecipheriv, hkdfSync, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -11,13 +11,13 @@ type Changes = { [K in 'people' | 'events' | 'artifacts' | 'places' | 'chapters'
 
 // Each release contains only changed fields. Opening it needs the exact prior
 // document(s), including file IDs. Anyone with those copies can read the changes.
-function unpack(file: string, context: string, original: Family | [Family, Family]): Changes {
+function unpack(file: string, context: string, original: Family | [Family, Family], maxOutputLength = 1024 * 1024): Changes {
   const data = readFileSync(new URL(file, import.meta.url));
   const key = hkdfSync('sha256', Buffer.from(JSON.stringify(original)), data.subarray(0, 32), context, 32);
   const box = createDecipheriv('aes-256-gcm', key, data.subarray(32, 44));
   box.setAuthTag(data.subarray(44, 60));
   const packed = Buffer.concat([box.update(data.subarray(60)), box.final()]);
-  return JSON.parse(gunzipSync(packed, { maxOutputLength: 1024 * 1024 }).toString());
+  return JSON.parse(gunzipSync(packed, { maxOutputLength }).toString());
 }
 
 function updatedFamily(base: Family, changes: Changes) {
@@ -39,6 +39,29 @@ export function applyFamilyEdition() {
   try {
     return transaction(() => {
       const row = q.get<{ rev: number; data: string }>('SELECT rev, data FROM family ORDER BY rev DESC LIMIT 1');
+      if (row?.rev === 6) {
+        const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
+        if (!published) return false;
+        const base = readFamily(JSON.parse(published.data));
+        if (base.people.length !== 206) return false;
+        // The owner revision is used only to open this release. Apply the edits
+        // exclusively to the previous public snapshot, including its redactions.
+        const source = readFamily(JSON.parse(row.data));
+        const changes = unpack('./family-public.bin', 'liebenberg-public-573', [source, base], 12 * 1024 * 1024);
+        const next = updatedFamily(base, changes);
+        const allowed = new Set(base.artifacts.map(a => a.image));
+        for (const record of next.artifacts) {
+          if (!record.image || allowed.has(record.image)) continue;
+          const prefix = 'data:image/jpeg;base64,';
+          if (!record.image.startsWith(prefix)) throw new Error('Unpublished file reference');
+          const bytes = Buffer.from(record.image.slice(prefix.length), 'base64');
+          if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('Invalid photograph');
+          record.image = randomUUID();
+          q.run('INSERT INTO family_files (id, type, data) VALUES (?, ?, ?)', record.image, 'image/jpeg', bytes);
+        }
+        q.run('UPDATE family_public SET data = ? WHERE link_hash = ?', JSON.stringify(next), LIEBENBERG_EDITION);
+        return true;
+      }
       if (row?.rev === 4 || row?.rev === 5) {
         const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
         if (!published) return false;
