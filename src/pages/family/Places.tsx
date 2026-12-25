@@ -145,7 +145,7 @@ function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEv
       <header className="flex h-14 shrink-0 items-center justify-end px-4"><button type="button" className={roundButton} aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></button></header>
       <div className="flex-1 overflow-y-auto px-5 pb-10">
         <h2 className="serif text-[30px] leading-8">{place.name}</h2>
-        <p className="mt-1.5 text-[13px]">{[place.region, years.length && (Math.min(...years) === Math.max(...years) ? years[0] : `${Math.min(...years)} – ${Math.max(...years)}`)].filter(Boolean).join(' · ')}</p>
+        <p className="mt-1.5 text-[13px]">{[place.region, years.length === events.length && years.length && (Math.min(...years) === Math.max(...years) ? years[0] : `${Math.min(...years)} – ${Math.max(...years)}`)].filter(Boolean).join(' · ')}</p>
         <p className="text-[12px] text-muted">{by.size} {by.size === 1 ? 'person' : 'people'} · {events.length} event{events.length === 1 ? '' : 's'}</p>
         <h3 className="serif mt-6 text-[19px]">People and events</h3>
         <p className="mt-1 text-[12px] text-muted">{relationshipHeading}</p>
@@ -158,7 +158,7 @@ function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEv
                 <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{p.name}</span><span className="block text-[12px] text-muted">{connection(p).label}</span></span>
                 <ChevronRight className="h-4 w-4 text-muted" />
               </button>
-              {list.map((e) => <p key={e.id} className="mt-2 pl-[46px] text-[12.5px]">{[showDate(e.date), e.title].filter(Boolean).join(' · ')}</p>)}
+              {list.map((e) => <p key={e.id} className="mt-2 pl-[46px] text-[12.5px]">{[showDate(e.date) || 'Date unknown', e.title].filter(Boolean).join(' · ')}</p>)}
             </li>
           ))}
           {!rows.length && <li className="py-4 text-[13px] text-muted">{text ? 'No matching results.' : 'No family members linked to this place.'}</li>}

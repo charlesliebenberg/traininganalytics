@@ -83,6 +83,8 @@ export function PersonPanel({ person: p }: { person: Person }) {
   const standing = !charts && p.standing==='likely'?'Possible match. The identification is still uncertain.':!charts && p.standing==='unknown'?'Name unknown':STANDING[p.standing];
   const places = new Map(family.places.map((x) => [x.id, x]));
   const inTree = direct.length > 0;
+  const nicoleLine = charts?.some(c=>c.id==='nicole') &&
+    (p.id==='garde-f' || p.id==='garde-m' || p.fatherId==='garde-f' || p.motherId==='garde-m');
 
   return (
     <SidePanel label={p.name} onClose={() => openPerson(null)}>
@@ -106,6 +108,11 @@ export function PersonPanel({ person: p }: { person: Person }) {
           <button type="button" disabled={!inTree} onClick={() => showInTree(p.id)} className="flex h-9 items-center justify-center gap-2 rounded-full bg-inverse text-[12.5px] font-medium text-inverse-ink hover:opacity-90 disabled:opacity-40"><Network className="h-4 w-4" />{chart && chart.id !== family.rootId ? 'Open ' + chart.title : 'Find in tree'}</button>
           {!readOnly && <button type="button" onClick={() => edit({ kind: 'person', id: p.id })} className="flex h-9 items-center justify-center gap-2 rounded-full bg-surface-2 text-[12.5px] font-medium hover:bg-surface-3"><Pencil className="h-3.5 w-3.5" />Edit</button>}
         </div>}
+        {nicoleLine && family.rootId !== 'nicole' &&
+          <Link className="mt-3 block rounded-xl border border-line-strong p-3 hover:bg-surface-2" to={base+'?branch=nicole'}>
+            <span className="flex items-center justify-between text-sm font-medium text-accent">Explore Nicole’s family <ChevronRight size={16}/></span>
+            <span className="mt-1 block text-xs leading-5 text-ink-2">Parents, siblings, children and grandchildren</span>
+          </Link>}
         {p.id !== root.id && (!charts || inTree) && (
           <div className="mt-4 rounded-xl bg-[#efeee0] text-[12.5px]">
             {paths.length ? (

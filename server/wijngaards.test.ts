@@ -160,6 +160,38 @@ describe('Wijngaards publication', () => {
     expect((await request(reader + '/files/book.pdf')).status).toBe(404);
   });
 
+  it('requires the preceding edition and advances matching data and documents together', async () => {
+    const { applyWijngaardsEdition } = await import('./wijngaards-edition');
+    install(family, reading, files);
+    expect(applyWijngaardsEdition(publish, 2)).toBe(false);
+    expect(applyWijngaardsEdition(publish)).toBe(true);
+    const next = { ...changes.people[0]!, story: 'Versailles' };
+    const newGuide = guide.replace('Research', 'Versailles');
+    expect(() => applyWijngaardsEdition(() => ({ ...publish(), book: '' }), 2)).toThrow();
+    expect(await (await request(doc + 'nicole')).text()).toBe(guide);
+    expect(applyWijngaardsEdition((base, revision) => {
+      expect(revision).toBe(2);
+      expect(base.people).toEqual(changes.people);
+      return { ...publish(), changes: { ...changes, people: [next] }, guide: newGuide };
+    }, 2)).toBe(true);
+    const updated = { family: { ...family, people: [next] }, reading: {} };
+    expect(await (await request(reader)).json()).toEqual(updated);
+    expect(await (await owner(editor)).json()).toEqual({ rev: 3, ...updated });
+    expect(await (await request(doc + 'nicole')).text()).toBe(newGuide);
+    for (const i of [1, 2]) expect(applyWijngaardsEdition(publish, i)).toBe(false);
+  });
+
+  it('preserves a newer private draft across subsequent publications', async () => {
+    const { applyWijngaardsEdition } = await import('./wijngaards-edition');
+    install(family, reading, files);
+    applyWijngaardsEdition(publish);
+    const draft = { ...family, title: 'Unpublished notes' };
+    expect((await save(2, draft)).ok).toBe(true);
+    expect(applyWijngaardsEdition(publish, 2)).toBe(true);
+    expect(await (await owner(editor)).json()).toEqual({ rev: 3, family: draft, reading: {} });
+    expect((await (await request(reader)).json()).family.title).toBe(family.title);
+  });
+
   it('leaves a modified editor alone and never includes it in the public update', async () => {
     const { applyWijngaardsEdition } = await import('./wijngaards-edition');
     install(family, reading, files);

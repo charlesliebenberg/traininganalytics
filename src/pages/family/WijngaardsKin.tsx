@@ -166,6 +166,8 @@ export function WijngaardsKin(){
       {title==='Xavier and Claudine' && person('yann') && <Link className="mt-3 block text-sm text-accent underline" to={target('','branch','yann')}>Explore Yann’s family</Link>}
       {title==='Carel and Nicole' && person('quentin') && <Link className="mt-3 block text-sm text-accent underline" to={target('','branch','quentin')}>Explore Quentin’s family</Link>}
       {title==='Carel and Nicole' && <WijngaardsResource kind="book" />}
+      {title==='Nicole and her siblings' && person('nicole') && hasRecord('nic-seven') &&
+        <Link className="mt-3 block text-sm text-accent underline" to={target('','branch','nicole')}>Explore Nicole’s family</Link>}
       {title==='Nicole and her siblings' && <WijngaardsResource kind="guide" />}
       {title==='Niek and Dietze' && hasRecord('java-register') && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact('java-register')}>Read the camp register</button>}
       {title==='Carel’s Dutch family' && hasRecord('households') && <button className="mt-3 text-sm text-accent underline" onClick={()=>openArtifact('households')}>See the 1969 notice</button>}

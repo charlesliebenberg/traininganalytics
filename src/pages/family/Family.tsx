@@ -11,6 +11,7 @@ import { isTyping } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
 import { Menu, MenuItem, Spinner } from '../../components/ui';
 import { Avatar, FamilyContext, useFamily, type Editing, type FamilyApp } from './context';
+import { NicoleFamily } from './NicoleFamily';
 import { Tree } from './Tree';
 import { PersonPanel } from './PersonPanel';
 import { Artifacts, Viewer } from './Artifacts';
@@ -163,7 +164,9 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
         ) : (
           <main className="print-all absolute inset-0">
             {wijngaards && view==='groups' && <WijngaardsKin />}
-            {view === 'tree' && <Tree key={chart?.id} selected={person?.id ?? null} focus={focus} />}
+            {view === 'tree' && (branch === 'nicole'
+              ? <NicoleFamily selected={person?.id ?? null} />
+              : <Tree key={chart?.id} selected={person?.id ?? null} focus={focus} />)}
             {view === 'artifacts' && <Artifacts />}
             {view === 'timeline' && <Timeline />}
             {view === 'places' && <Suspense fallback={<Spinner className="h-full" />}><Places selected={params.get('at')} onSelect={(id) => open('at', id)} /></Suspense>}
@@ -188,9 +191,10 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
             <MenuItem onClick={()=>nav(base+'/groups')}>Family groups</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=french')}>French households</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=dutch')}>Dutch registers</MenuItem>
+            {charts.some(c=>c.id==='nicole') && <MenuItem onClick={()=>{setFocus(null);nav(base+'?branch=nicole')}} hint={branch==='nicole'?'✓':''}>Nicole Garde · family</MenuItem>}
             <WijngaardsResource menu kind="guide" />
             <WijngaardsResource menu kind="book" />
-            {charts.map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(c.id===data.family.rootId?base:base+'?branch='+c.id)}} hint={c.id===chart?.id?'✓':''}>{c.label}</MenuItem>)}
+            {charts.filter(c=>c.id!=='nicole').map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(c.id===data.family.rootId?base:base+'?branch='+c.id)}} hint={c.id===chart?.id?'✓':''}>{c.label}</MenuItem>)}
           </Menu>}
           </div>
           {!empty && (

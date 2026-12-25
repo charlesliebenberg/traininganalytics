@@ -27,7 +27,9 @@ applyTimezone(athleteTimezone());
 if (config.production) {
   applyFamilyEdition();
   try {
-    if (applyWijngaardsEdition()) console.info('Published the Wijngaards research update.');
+    for (const revision of [1, 2]) {
+      if (applyWijngaardsEdition(undefined, revision)) console.info('Published Wijngaards edition', revision);
+    }
   } catch {
     console.warn('Wijngaards publication skipped. The previous edition was preserved.');
   }

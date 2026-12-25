@@ -18,13 +18,17 @@ db.exec(`CREATE TABLE IF NOT EXISTS wijngaards_public_documents (
   edition INTEGER PRIMARY KEY REFERENCES wijngaards_public(id) ON DELETE CASCADE,
   guide TEXT NOT NULL, book BLOB NOT NULL
 )`);
+if (!q.get("SELECT 1 FROM pragma_table_info('wijngaards_public_documents') WHERE name='revision'")) {
+  db.exec('ALTER TABLE wijngaards_public_documents ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
+}
 
 // As with the Liebenberg editions, the package is bound to the exact previous
 // publication. The previous edition is public. This is not a confidentiality
 // boundary. Only approved public changes and documents belong in this file.
-function loadRelease(base: Family): Release {
-  const data = readFileSync(new URL('./wijngaards-nicole.bin', import.meta.url));
-  const key = hkdfSync('sha256', Buffer.from(JSON.stringify(base)), data.subarray(0, 32), 'wijngaards-nicole-1', 32);
+function loadRelease(base: Family, revision: number): Release {
+  const name = revision === 1 ? 'nicole' : 'versailles';
+  const data = readFileSync(new URL(`./wijngaards-${name}.bin`, import.meta.url));
+  const key = hkdfSync('sha256', Buffer.from(JSON.stringify(base)), data.subarray(0, 32), `wijngaards-${name}-1`, 32);
   const box = createDecipheriv('aes-256-gcm', key, data.subarray(32, 44));
   box.setAuthTag(data.subarray(44, 60));
   const packed = Buffer.concat([box.update(data.subarray(60)), box.final()]);
@@ -39,15 +43,16 @@ function revise<T extends { id: string }>(original: T[], edited: T[]): T[] {
 
 // Never publish from the editor. A private copy that has diverged stays untouched.
 // Commit the chapter guide and the two companion documents with the public tree.
-export function applyWijngaardsEdition(load: (base: Family) => Release = loadRelease) {
+export function applyWijngaardsEdition(load: (base: Family, revision: number) => Release = loadRelease, revision = 1) {
   return transaction(() => {
-    if (q.get('SELECT 1 FROM wijngaards_public_documents WHERE edition=1')) return false;
+    const previous = q.get<{ revision: number }>('SELECT revision FROM wijngaards_public_documents WHERE edition=1');
+    if ((previous?.revision ?? 0) !== revision - 1) return false;
     const published = q.get<{ data: string }>('SELECT data FROM wijngaards_public WHERE id=1');
     if (!published) return false;
     const prior = JSON.parse(published.data);
     const base = readFamily(prior);
     if (!isDeepStrictEqual(base, prior)) throw new Error('Unrecognised Wijngaards edition');
-    const { changes, reading, guide, book } = load(base);
+    const { changes, reading, guide, book } = load(base, revision);
     const next = {
       ...base,
       people: revise(base.people, changes.people),
@@ -66,11 +71,13 @@ export function applyWijngaardsEdition(load: (base: Family) => Release = loadRel
         })) throw new Error('Invalid Wijngaards publication');
     const data = JSON.stringify(next);
     q.run('UPDATE wijngaards_public SET data=?, reading=? WHERE id=1', data, JSON.stringify(reading));
-    q.run('INSERT INTO wijngaards_public_documents (edition, guide, book) VALUES (1, ?, ?)', guide, pdf);
-    // Retain the old revision. Only advance a completely unchanged initial copy.
+    q.run(`INSERT INTO wijngaards_public_documents (edition, guide, book, revision) VALUES (1, ?, ?, ?)
+           ON CONFLICT(edition) DO UPDATE SET guide=excluded.guide, book=excluded.book, revision=excluded.revision`,
+           guide, pdf, revision);
+    // Only advance an untouched copy of the preceding public revision.
     q.run(`INSERT INTO wijngaards (rev, data)
-           SELECT 2, ? FROM wijngaards WHERE rev=1 AND data=?
-           AND NOT EXISTS (SELECT 1 FROM wijngaards WHERE rev>1)`, data, published.data);
+           SELECT rev+1, ? FROM wijngaards WHERE rev=? AND data=?
+           AND NOT EXISTS (SELECT 1 FROM wijngaards WHERE rev>?)`, data, revision, published.data, revision);
     return true;
   });
 }

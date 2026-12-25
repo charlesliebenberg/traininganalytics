@@ -86,7 +86,8 @@ const FanLabel = memo(function FanLabel({ w }: { w: Wedge }) {
     // near the middle, first names, along the ring
     const r = (w.r0 + w.r1) / 2;
     const arc = (w.a1 - w.a0) * r - 16;
-    const text = person ? name.split(' ')[0]! + (charts && person.standing === 'likely' ? ' ?' : '') : name;
+    const text = charts && (person?.id === 'garde-f' || person?.id === 'garde-m') ? name
+      : person ? name.split(' ')[0]! + (charts && person.standing === 'likely' ? ' ?' : '') : name;
     const size = Math.min(FONT[gen]!, arc / (text.length * 0.5));
     const base = r - size * 0.3;
     const id = `arc-${slot}`;
