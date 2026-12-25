@@ -8,6 +8,8 @@ export type Editing = { kind: 'person'; id: string | null; child?: { id: string;
 
 export interface FamilyApp {
   readOnly: boolean;
+  reading?: Record<string, {part: string; records: string[]; images: string[]; caption: string}>;
+  charts?: ReturnType<typeof import('./wijngaards').createCharts>;
   base: string;
   endpoint: string;
   family: Family;

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {chartOf} from './wijngaards';
 import clsx from 'clsx';
+import {Link} from 'react-router-dom';
 import { ChevronRight, ExternalLink, FileText, Network, Pencil, Plus, Route, X } from 'lucide-react';
-import { ancestorName, byDate, lifespan, pathsToRoot, relationship, relatives, showDate, type Person, type Standing } from '../../../shared/family';
+import { ancestorName, byDate, lifespan, pathsToRoot, relationship, wijngaardsRelationship, relatives, showDate, type Person, type Standing } from '../../../shared/family';
 import { allEvents, ArtifactFace, Avatar, useFamily } from './context';
 
 const STANDING: Record<Standing, string | null> = {
   sourced: null,
   family: 'Family account',
-  likely: 'Possible match. The identification is still uncertain.',
-  unknown: 'Name unknown',
+  likely: 'Provisional relationship',
+  unknown: 'Relationship still unknown',
 };
 
 /** A panel floating beside the view, or a sheet over the lower part of a phone. */
@@ -31,13 +33,13 @@ export function SidePanel({ label, onClose, children }: { label: string; onClose
 export const roundButton = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink';
 
 function Row({ person: p, note }: { person: Person; note?: string }) {
-  const { family, openPerson } = useFamily();
+  const { family, openPerson,charts } = useFamily();
   return (
     <button type="button" onClick={() => openPerson(p.id)} className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
       <Avatar person={p} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] font-medium">{p.name}</span>
-        <span className="block truncate text-[12px] text-muted">{[note ?? relationship(family, p), lifespan(p)].filter(Boolean).join(' · ')}</span>
+        <span className="block truncate text-[12px] text-muted">{[note ?? (charts ? wijngaardsRelationship : relationship)(family, p), lifespan(p)].filter(Boolean).join(' · ')}</span>
       </span>
       <ChevronRight className="h-4 w-4 text-muted" />
     </button>
@@ -51,7 +53,7 @@ const Heading = ({ children, action }: { children: ReactNode; action?: ReactNode
 );
 
 export function PersonPanel({ person: p }: { person: Person }) {
-  const { family, openPerson, openArtifact, showInTree, edit, readOnly } = useFamily();
+  const { family, openPerson, openArtifact, showInTree, edit, readOnly, base, charts } = useFamily();
   const [tab, setTab] = useState<'story' | 'family' | 'sources' | 'notes'>('story');
   const [pathOpen, setPathOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -64,11 +66,19 @@ export function PersonPanel({ person: p }: { person: Person }) {
   }, [p.id]);
 
   const events = allEvents(family).filter((e) => e.personIds.includes(p.id)).sort((a, b) => byDate(a.date, b.date));
+  const mentions = family.chapters.filter(c=>charts && (c.body.includes('[['+p.id+'|') || c.body.includes('[['+p.id+']]')));
+  const provisionalChild = (x:Person) => x.standing==='likely' || ['carel','agatha'].includes(p.id) && x.id!=='zuilenbaby';
   const artifacts = family.artifacts.filter((a) => a.personIds.includes(p.id));
-  const kin = relatives(family, p);
-  const paths = pathsToRoot(family, p.id);
-  const root = family.people.find((x) => x.id === family.rootId)!;
-  const standing = STANDING[p.standing];
+  const kin = relatives(family, p, !!charts);
+  const chart = charts && chartOf(charts,p.id,family.rootId);
+  const ownTree = chart?.tree ?? family;
+  const localRelationship = (charts ? wijngaardsRelationship : relationship)(family, p);
+  const label = localRelationship === 'Family records' && chart ? wijngaardsRelationship(ownTree,p) : localRelationship;
+  const paths = pathsToRoot(ownTree, p.id);
+  const tentative = paths.length > 0 && paths.every(path=>path.some(a=>a.id!==ownTree.rootId && a.standing==='likely'));
+  const published = p.sources.length > 0 && p.sources.every(s=>s.url?.includes('geneanet.org') || s.url?.includes('genealogieonline.nl'));
+  const root = family.people.find((x) => x.id === ownTree.rootId)!;
+  const standing = !charts && p.standing==='likely'?'Possible match. The identification is still uncertain.':!charts && p.standing==='unknown'?'Name unknown':STANDING[p.standing];
   const places = new Map(family.places.map((x) => [x.id, x]));
   const inTree = paths.length > 0;
 
@@ -86,13 +96,14 @@ export function PersonPanel({ person: p }: { person: Person }) {
           <Avatar person={p} size={68} />
           <div className="min-w-0">
             <h2 className="serif text-[25px] leading-7">{p.name}</h2>
-            <p className="mt-1 text-[12.5px] text-muted">{[relationship(family, p), lifespan(p)].filter(Boolean).join(' · ')}</p>
+            <p className="mt-1 text-[12.5px] text-muted">{[label, lifespan(p)].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
-        <div className={readOnly ? "mt-5 grid" : "mt-5 grid grid-cols-2 gap-2"}>
-          <button type="button" disabled={!inTree} onClick={() => showInTree(p.id)} className="flex h-9 items-center justify-center gap-2 rounded-full bg-inverse text-[12.5px] font-medium text-inverse-ink hover:opacity-90 disabled:opacity-40"><Network className="h-4 w-4" />Find in tree</button>
+        {chart && chart.id !== 'leontine' && (chart.id === family.rootId || localRelationship === 'Family records') && <p className="mt-3 text-sm text-[#7a5230]">This chart starts with {chart.label.split(' · ')[0]}.</p>}
+        {(!readOnly || inTree || !charts) && <div className={readOnly ? "mt-5 grid" : "mt-5 grid grid-cols-2 gap-2"}>
+          <button type="button" disabled={!inTree} onClick={() => showInTree(p.id)} className="flex h-9 items-center justify-center gap-2 rounded-full bg-inverse text-[12.5px] font-medium text-inverse-ink hover:opacity-90 disabled:opacity-40"><Network className="h-4 w-4" />{chart && chart.id !== family.rootId ? 'Open ' + chart.title : 'Find in tree'}</button>
           {!readOnly && <button type="button" onClick={() => edit({ kind: 'person', id: p.id })} className="flex h-9 items-center justify-center gap-2 rounded-full bg-surface-2 text-[12.5px] font-medium hover:bg-surface-3"><Pencil className="h-3.5 w-3.5" />Edit</button>}
-        </div>
+        </div>}
         <div className="sticky top-0 z-10 -mx-1 mt-4 bg-[#fbfbf8] px-1 py-1.5">
           <div role="tablist" aria-label="Profile sections" className="grid grid-cols-4 rounded-full bg-surface-2 p-0.5">
             {(['story', 'family', 'sources', 'notes'] as const).map((t) => (
@@ -107,14 +118,14 @@ export function PersonPanel({ person: p }: { person: Person }) {
                 <div className="rounded-xl bg-[#efeee0] text-[12.5px]">
                   <button type="button" aria-expanded={pathOpen} onClick={() => setPathOpen((o) => !o)} className="flex h-10 w-full items-center gap-2 px-3 text-left">
                     <Route className="h-4 w-4 text-muted" />
-                    <span className="flex-1">{paths.length === 1 ? 'Relationship' : `${paths.length} lines of descent`} to {readOnly ? 'the family' : root.name.split(' ')[0]}</span>
+                    <span className="flex-1">{paths.length === 1 ? 'Relationship' : `${paths.length} lines of descent`} to {root.name.split(' ')[0]}</span>
                     <ChevronRight className={clsx('h-4 w-4 text-muted transition-transform', pathOpen && 'rotate-90')} />
                   </button>
                   {pathOpen && paths.map((line, i) => (
                     <ol key={i} className="border-t border-[#dfddc9] px-3 py-2.5">
                       {line.map((x, j) => (
                         <li key={x.id} className="flex items-baseline gap-2 py-0.5">
-                          <span className="w-36 shrink-0 text-muted">{x.id === root.id ? (readOnly ? 'Family' : 'You') : ancestorName(line.length - 1 - j, x.sex)}</span>
+                          <span className="w-36 shrink-0 text-muted">{x.id === root.id ? (charts ? root.name.split(' ')[0] : readOnly ? 'Family' : 'You') : ancestorName(line.length - 1 - j, x.sex)}</span>
                           <button type="button" className="text-left hover:underline" onClick={() => openPerson(x.id)}>{x.name}</button>
                         </li>
                       ))}
@@ -122,8 +133,13 @@ export function PersonPanel({ person: p }: { person: Person }) {
                   ))}
                 </div>
               )}
+              {charts && tentative && p.standing!=='likely' && <p className="mt-3 text-sm text-[#7a5230]">This line passes through a provisional relationship.{paths.every(path=>path.some(a=>a.id!==ownTree.rootId && ['carel','agatha'].includes(a.id))) && ' The parents of Carel, born in 1943, are a probable match.'}</p>}
+              {charts && published && <p className="mt-3 text-sm text-accent">Only published family trees are cited here. Check the original registers before relying on this link.</p>}
               {standing && <p className="mt-3 text-[12.5px] font-medium text-[#7a5230]">{standing}</p>}
               {p.story && <div className="mt-3 space-y-3 text-[13.5px] leading-[21px] text-ink-2">{p.story.split(/\n\n+/).map((t, i) => <p key={i}>{t}</p>)}</div>}
+              {mentions.length>0 && <><Heading>In the family story</Heading>
+                {mentions.map(c=><Link className="mb-2 block text-sm text-accent underline underline-offset-2" key={c.id} to={base+'/summary?chapter='+c.id}>{c.title}</Link>)}
+              </>}
               {artifacts.length > 0 && (
                 <>
                   <Heading>Records and photographs</Heading>
@@ -136,6 +152,7 @@ export function PersonPanel({ person: p }: { person: Person }) {
                   </div>
                 </>
               )}
+              {charts && kin.children.length>0 && <><Heading>Children</Heading>{kin.children.map(x=><Row key={x.id} person={x} note={provisionalChild(x)?"Possible child":""}/>)}</>}
               <Heading action={!readOnly && <button type="button" className={roundButton} aria-label="Add an event" onClick={() => edit({ kind: 'event', id: null, personId: p.id })}><Plus className="h-4 w-4" /></button>}>Timeline</Heading>
               {events.length === 0 && <p className="text-[13px] text-muted">No events recorded.</p>}
               <ol className="ml-1 border-l border-line-strong">
@@ -160,15 +177,28 @@ export function PersonPanel({ person: p }: { person: Person }) {
           {tab === 'family' && (
             <>
               {!readOnly && (['fatherId', 'motherId'] as const).some((k) => !p[k]) || kin.parents.length ? <Heading>Parents</Heading> : null}
-              {kin.parents.map((x) => <Row key={x.id} person={x} note={x.id === p.fatherId ? 'Father' : 'Mother'} />)}
+              {kin.parents.map(x => {
+                const uncertain = charts && ((x.standing === 'likely' && p.id !== 'zuilenbaby') ||
+                  (p.standing === 'likely' && !['carel','jacqueline'].includes(p.id)));
+                const role = x.id === p.fatherId ? 'Father' : 'Mother';
+                return <Row key={x.id} person={x} note={uncertain ? 'Possible '+role.toLowerCase() : role} />;
+              })}
               {!readOnly && (['fatherId', 'motherId'] as const).filter((k) => !p[k]).map((k) => (
                 <button key={k} type="button" onClick={() => edit({ kind: 'person', id: null, child: { id: p.id, as: k } })} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2 text-[13px] text-ink-2 hover:bg-surface-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-line-strong"><Plus className="h-4 w-4" /></span>Add {k === 'fatherId' ? 'father' : 'mother'}
                 </button>
               ))}
-              {kin.partners.length > 0 && <><Heading>Partners</Heading>{kin.partners.map((x) => <Row key={x.id} person={x} />)}</>}
-              {kin.children.length > 0 && <><Heading>Children</Heading>{kin.children.map((x) => <Row key={x.id} person={x} />)}</>}
-              {kin.siblings.length > 0 && <><Heading>Siblings</Heading>{kin.siblings.map((x) => <Row key={x.id} person={x} />)}</>}
+              {kin.partners.length > 0 && <><Heading>Partners</Heading>{kin.partners.map(x =>
+                <Row key={x.id} person={x} note={charts ? (['yann','cendrine'].includes(p.id) ? 'Former spouse' : 'Partner') : undefined} />)}</>}
+              {kin.children.length > 0 && <><Heading>Children</Heading>{kin.children.map(x => {
+                const role = provisionalChild(x) ? 'Possible child' : x.sex==='f' ? 'Daughter' : x.sex==='m' ? 'Son' : 'Child';
+                return <Row key={x.id} person={x} note={charts ? role : undefined} />;
+              })}</>}
+              {kin.siblings.length > 0 && <><Heading>Siblings</Heading>{kin.siblings.map(x => {
+                const uncertain = x.standing==='likely' || p.standing==='likely' || x.id==='zuilenbaby' || p.id==='zuilenbaby';
+                const role = uncertain ? 'Possible sibling' : x.sex==='f' ? 'Sister' : x.sex==='m' ? 'Brother' : 'Sibling';
+                return <Row key={x.id} person={x} note={charts ? role : undefined} />;
+              })}</>}
             </>
           )}
           {tab === 'sources' && (p.sources.length ? (

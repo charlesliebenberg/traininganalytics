@@ -9,7 +9,6 @@ import { config } from './config';
 import { api } from './api';
 import { applyFamilyEdition } from './family-edition';
 import { familyReader } from './family-reader';
-import { transferEdition } from './wijngaards-transfer';
 import { wijngaards, wijngaardsReader } from './wijngaards';
 import { trainingReader } from './training-reader';
 import { family } from './family';
@@ -24,10 +23,7 @@ import { warmEffortSeries } from './efforts';
 import { applyTimezone, athleteTimezone, log } from './db';
 
 applyTimezone(athleteTimezone());
-if (config.production) {
-  applyFamilyEdition();
-  void transferEdition().catch(e=>console.warn('Public family transfer deferred',e.message));
-}
+if (config.production) applyFamilyEdition();
 
 const app = new Hono();
 
@@ -62,7 +58,7 @@ if (existsSync(dist)) {
   app.get('*', (c) => {
     c.header('Cache-Control', 'no-cache');
     if (c.req.path === '/training' || c.req.path.startsWith('/liebenbergs/') ||
-        c.req.path === '/wijngaards' || c.req.path.startsWith('/wijngaards/')) {
+        c.req.path === '/wijngaards' || c.req.path.startsWith('/wijngaards-editor') || c.req.path.startsWith('/wijngaards/')) {
       c.header('Referrer-Policy', 'no-referrer');
       c.header('X-Robots-Tag', 'noindex, nofollow');
     }

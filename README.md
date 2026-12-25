@@ -18,9 +18,9 @@ The home page has three read-only tiles. Anyone can open them without signing in
 
 - **Training Analytics** (`/training`) shows daily totals by sport and fitness trends for the past year, plus planned sessions for seven days. The public API omits names, notes, routes, start times and health readings.
 - **Liebenberg family** (`/liebenbergs/public`) opens the published edition. Changes to the private tree stay private.
-- **Wijngaards family** opens the separate [Wijngaards site](https://wijngaards-family.cloudlesssmile32.chatgpt.site/).
+- **Wijngaards family** (`/wijngaards/public`) opens its own published edition. The story is at `/wijngaards/public/summary`. The signed-in owner can edit a private copy from the dashboard menu at `/wijngaards-editor`. As with the Liebenberg family, private edits and new images stay out of the public edition.
 
-Choose **Owner access** to sign in to the full dashboard (`/today`). The family editor (`/family`) is available from the dashboard menu.
+Choose **Owner access** to sign in to the full dashboard (`/today`). The Liebenberg family editor (`/family`) is available from the dashboard menu.
 
 ### Family tree
 

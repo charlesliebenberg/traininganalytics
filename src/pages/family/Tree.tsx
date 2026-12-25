@@ -78,14 +78,15 @@ function setName(name: string, width: number, height: number, max: number): { li
 
 const FanLabel = memo(function FanLabel({ w }: { w: Wedge }) {
   const { person, gen, slot } = w.slot;
-  const name = person?.name ?? 'Unknown';
+  const {charts} = useFamily();
+  const name = person ? person.name + (charts && gen > 2 && person.standing === 'likely' ? ' ?' : '') : 'Unknown';
   const mid = (w.a0 + w.a1) / 2;
   const fill = person ? '#23231d' : '#8b8c80';
   if (gen <= 2) {
     // near the middle, first names, along the ring
     const r = (w.r0 + w.r1) / 2;
     const arc = (w.a1 - w.a0) * r - 16;
-    const text = person ? name.split(' ')[0]! : name;
+    const text = person ? name.split(' ')[0]! + (charts && person.standing === 'likely' ? ' ?' : '') : name;
     const size = Math.min(FONT[gen]!, arc / (text.length * 0.5));
     const base = r - size * 0.3;
     const id = `arc-${slot}`;
@@ -138,12 +139,12 @@ function pedigree(slots: Map<number, Slot>): Card[] {
 /** A deep tree opens on the generations whose names can be read at once; the rest are a tap away. */
 const OPENS = 7;
 export function Tree({ selected, focus }: { selected: string | null; focus: { id: string; n: number } | null }) {
-  const { family, person, openPerson, edit, readOnly } = useFamily();
+  const { family, person, openPerson, edit, readOnly, charts } = useFamily();
   const slots = useMemo(() => ancestorSlots(family), [family]);
   const deepest = Math.max(0, ...[...slots.values()].map((s) => s.gen));
   const [gens, setGens] = useState<number | null>(null);
   const [kind, setKind] = useState<'fan' | 'pedigree'>('fan');
-  const shown = Math.min(gens ?? OPENS, deepest);
+  const shown = Math.min(gens ?? (charts ? (window.innerWidth < 640 ? 3 : 6) : OPENS), deepest);
   const visible = useMemo(() => new Map([...slots].filter(([, s]) => s.gen <= shown)), [slots, shown]);
   const wedges = useMemo(() => (kind === 'fan' ? fan(visible) : []), [visible, kind]);
   const cards = useMemo(() => (kind === 'pedigree' ? pedigree(visible) : []), [visible, kind]);
@@ -240,7 +241,7 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
             <foreignObject x={-105} y={-78} width={210} height={170} style={{ pointerEvents: 'none' }}>
               <div className="flex flex-col items-center gap-2 text-center">
                 <Avatar person={root} size={84} />
-                <div className="serif px-3 text-[19px] leading-[20px]">{root.name}</div>
+                <div className="serif px-3 text-[19px] leading-[20px]">{charts && root.id==='leontine'?'Léontine Wijngaards':charts && root.id==='java-john'?'John Wijngaards':root.name}</div>
               </div>
             </foreignObject>
           </g>
@@ -248,7 +249,7 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
       ) : (
         cards.map((c) => {
           const p = c.slot.person;
-          const { lines, size } = setName(p?.name ?? 'Unknown', CARD.w - 34, 46, 18);
+          const { lines, size } = setName(p ? p.name + (charts && p.standing === 'likely' ? ' ?' : '') : 'Unknown', CARD.w - 34, 46, 18);
           const x = c.cx - CARD.w / 2;
           const years = p ? lifespan(p) : '';
           return (

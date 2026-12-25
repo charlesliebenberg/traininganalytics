@@ -116,7 +116,11 @@ function ProfileMenu() {
         </Link>
         <Link to="/family" role="menuitem" className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink">
           <Network className="h-4 w-4 text-muted" />
-          Family tree
+          Liebenberg family tree
+        </Link>
+        <Link to="/wijngaards-editor" role="menuitem" className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <Network className="h-4 w-4 text-muted" />
+          Wijngaards family tree
         </Link>
       </div>
       <div className="mt-1.5 border-t border-line px-1 pt-2.5 pb-1">

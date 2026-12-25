@@ -176,7 +176,7 @@ function EventForm({ editing }: { editing: Extract<Editing, { kind: 'event' }> }
 }
 
 function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact' }> }) {
-  const { family, change, openArtifact } = useFamily();
+  const { family, change, openArtifact, endpoint } = useFamily();
   const old = editing.id ? family.artifacts.find((a) => a.id === editing.id) : undefined;
   const [a, setA] = useState<Artifact>(() => old ? structuredClone(old) : { id: newId(), title: '', date: null, kind: 'Document', description: '', text: '', source: null, personIds: editing.personId ? [editing.personId] : [], image: null, translation: '', regions: [], compare: [] });
   const [uploading, setUploading] = useState(false);
@@ -186,7 +186,7 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
     if (!file) return;
     setUploading(true);
     try {
-      const image = await uploadPicture(file);
+      const image = await uploadPicture(file, endpoint);
       // parts marked on the old picture mean nothing on a new one
       set({ image, regions: [] });
     } catch (e) {
@@ -221,7 +221,7 @@ function ArtifactForm({ editing }: { editing: Extract<Editing, { kind: 'artifact
   return (
     <Form title={old ? 'Edit record' : 'Add a record'} onSave={save} onDelete={old && { ask: `Delete “${old.title}”?`, run: remove }}>
       <Field label="Photo or scan" hint="If you leave this blank, the record opens with the text below.">
-        {a.image && <img src={pictureUrl(a.image)} alt="" className="max-h-40 self-start rounded-lg" />}
+        {a.image && <img src={pictureUrl(a.image, endpoint)} alt="" className="max-h-40 self-start rounded-lg" />}
         <input type="file" accept="image/*" onChange={(e) => void pick(e.target.files?.[0])} className="text-[13px] file:mr-3 file:h-9 file:rounded-[10px] file:border-0 file:bg-surface-2 file:px-3 file:text-[13px]" />
         {uploading && <span className="text-[12px] text-muted">Uploading…</span>}
       </Field>

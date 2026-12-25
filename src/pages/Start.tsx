@@ -51,7 +51,7 @@ function LoadChart() {
 const tiles = [
   { title: 'Training Analytics', subtitle: 'Fitness, activities and the week ahead', path: '/training', art: LoadChart, style: 'bg-[#101927] text-white' },
   { title: 'Liebenberg family', subtitle: 'Family tree, stories and records', path: '/liebenbergs/public', art: Fan, style: 'bg-[#f3f5ec] text-[#21322a]' },
-  { title: 'Wijngaards family', subtitle: 'Family tree, stories and records', path: 'https://wijngaards-family.cloudlesssmile32.chatgpt.site/', art: Pedigree, style: 'bg-[#fbf1e9] text-[#482f26]' },
+  { title: 'Wijngaards family', subtitle: 'Family tree, stories and records', path: '/wijngaards/public', art: Pedigree, style: 'bg-[#fbf1e9] text-[#482f26]' },
 ];
 
 export function Start() {
@@ -61,7 +61,7 @@ export function Start() {
         <h1 className="sr-only">Training Analytics and family trees</h1>
         <nav aria-label="Choose a destination" className="grid gap-4 md:grid-cols-3 lg:gap-6">
           {tiles.map(({title, subtitle, path, art: Art, style},i) => (
-            <Link key={path} to={path} reloadDocument={path.startsWith('https:')} className={`group flex flex-col overflow-hidden rounded-[26px] border border-black/5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent motion-reduce:transform-none md:min-h-80 lg:min-h-96 ${style}`}>
+            <Link key={path} to={path} className={`group flex flex-col overflow-hidden rounded-[26px] border border-black/5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent motion-reduce:transform-none md:min-h-80 lg:min-h-96 ${style}`}>
               <div className="my-auto h-[clamp(82px,16dvh,165px)] px-4 pt-3 md:h-auto md:py-7"><Art /></div>
               <div className="flex items-center justify-between gap-2 p-5 pt-2 lg:p-7">
                 <div>

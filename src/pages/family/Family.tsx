@@ -4,8 +4,8 @@ import clsx from 'clsx';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import './family.css';
-import { Activity, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
-import { lifespan, relationship, showDate, type Family as FamilyData } from '../../../shared/family';
+import { Activity, BookOpen, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
+import { lifespan, relationship, wijngaardsRelationship, showDate, type Family as FamilyData } from '../../../shared/family';
 import { http, queryClient, useApi } from '../../lib/api';
 import { isTyping } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -15,28 +15,34 @@ import { Tree } from './Tree';
 import { PersonPanel } from './PersonPanel';
 import { Artifacts, Viewer } from './Artifacts';
 import { Timeline } from './Timeline';
-import { Summary } from './Summary';
+import { Summary, plain } from './Summary';
+import { WijngaardsSummary } from './WijngaardsSummary';
+import { WijngaardsKin } from './WijngaardsKin';
+import { aliases, chartOf, createCharts } from './wijngaards';
 import { Editor } from './Editor';
 import { exportTree, importTree } from './transfer';
 
 const Places = lazy(() => import('./Places').then((m) => ({ default: m.Places })));
 const VIEWS = ['tree', 'artifacts', 'timeline', 'places', 'summary'] as const;
 const VIEW_LABELS = { tree: 'Tree', artifacts: 'Records', timeline: 'Timeline', places: 'Map', summary: 'Story' };
-type Saved = { rev: number; family: FamilyData };
+type Saved = { rev: number; family: FamilyData; reading?: FamilyApp['reading'] };
 
 /**
  * The family tree: five views of one family (who, the documents, when, where, and the story), with
  * a person's panel beside whichever is open. The URL holds what's open, so Back closes it.
  */
-export function Family() {
+export function Family({wijngaards=false, published=false}: {wijngaards?: boolean; published?: boolean}) {
   const { view = 'tree', share } = useParams();
-  const readOnly = share !== undefined;
+  const readOnly = published || share !== undefined;
   const link = share && /^(public|[a-f0-9]{40})$/.test(share) ? share : 'invalid';
-  const base = readOnly ? `/liebenbergs/${link}` : '/family';
-  const endpoint = readOnly ? `/family-reader/${link}` : '/family';
+  const base = wijngaards ? (readOnly ? '/wijngaards/public' : '/wijngaards-editor') : readOnly ? `/liebenbergs/${link}` : '/family';
+  const endpoint = wijngaards ? (readOnly ? '/wijngaards-reader/public' : '/wijngaards') : readOnly ? `/family-reader/${link}` : '/family';
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const { data, error, refetch } = useApi<Saved>(endpoint, { staleTime: Infinity });
+  const charts = useMemo(()=>wijngaards && data ? createCharts(data.family) : undefined, [wijngaards,data]);
+  const chart = charts?.find(c=>c.id === params.get('branch')) ?? charts?.find(c=>c.id===data?.family.rootId);
+  const branch = chart && chart.id!==data?.family.rootId ? chart.id : null;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [searching, setSearching] = useState(false);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
@@ -55,26 +61,30 @@ export function Family() {
   const save = useCallback(async (next: FamilyData) => {
     if (readOnly) return false;
     try {
-      const saved = await http<Saved>('/family', { method: 'PUT', json: { rev: latest.current?.rev ?? 0, family: next } });
+      const saved = await http<Saved>(endpoint, { method: 'PUT', json: { rev: latest.current?.rev ?? 0, family: next } });
       latest.current = saved;
-      queryClient.setQueryData(['/family'], saved);
+      queryClient.setQueryData([endpoint], saved);
       return true;
     } catch (e) {
       toast((e as Error).message, 'error');
       return false;
     }
-  }, [readOnly]);
+  }, [readOnly,endpoint]);
   const app = useMemo<FamilyApp | null>(() => {
     if (!data) return null;
     const byId = new Map(data.family.people.map((p) => [p.id, p]));
     return {
       readOnly, base, endpoint,
-      family: data.family,
+      // Viewer branches change the projection, never the saved family root.
+      family: chart?.tree ?? data.family, charts, reading: data.reading,
       person: (id) => byId.get(id),
       openPerson: (id) => open('p', id),
       openArtifact: (id) => open('a', id),
       showInTree: (id) => {
-        nav(`${base}?p=${encodeURIComponent(id)}`);
+        const query = new URLSearchParams({p:id});
+        const centre = charts && chartOf(charts,id,chart?.id);
+        if(centre && centre.id!==data.family.rootId) query.set('branch',centre.id);
+        nav(base+'?'+query);
         setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
       },
       edit: readOnly ? () => {} : setEditing,
@@ -85,7 +95,7 @@ export function Family() {
         return save(draft);
       },
     };
-  }, [data, open, nav, save, readOnly, base, endpoint]);
+  }, [data, open, nav, save, readOnly, base, endpoint, charts, chart]);
 
   useEffect(() => {
     document.title = data?.family.title ?? 'Family Tree';
@@ -102,8 +112,8 @@ export function Family() {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
-  if (!VIEWS.includes(view as (typeof VIEWS)[number])) return <Navigate to={base} replace />;
-  if (!app)
+  if (!(wijngaards && view==='groups') && !VIEWS.includes(view as (typeof VIEWS)[number])) return <Navigate to={base} replace />;
+  if (!app || !data)
     return (
       <div className="family flex h-full items-center justify-center">
         {error ? <div role="alert" className="text-center text-[13.5px]"><p>The family tree couldn’t load.</p><p>{(error as Error).message}</p><button type="button" className="mt-3 rounded-full bg-inverse px-4 py-2 text-inverse-ink" onClick={() => void refetch()}>Try again</button></div> : <Spinner />}
@@ -116,10 +126,10 @@ export function Family() {
     if (!f) return;
     setImporting(true);
     try {
-      const next = await importTree(f, family);
-      if (JSON.stringify(next) === JSON.stringify(family)) return toast('The tree is already up to date.');
+      const next = await importTree(f, data.family, endpoint);
+      if (JSON.stringify(next) === JSON.stringify(data.family)) return toast('The tree is already up to date.');
       if (!(await save(next))) return;
-      nav('/family');
+      nav(base);
       const added = next.people.length - family.people.length;
       if (!empty) toast(added > 0 ? `Added ${added} ${added === 1 ? 'person' : 'people'} to the tree.` : 'Family tree updated.');
     } catch (e) {
@@ -148,22 +158,35 @@ export function Family() {
           </div>
         ) : (
           <main className="print-all absolute inset-0">
-            {view === 'tree' && <Tree selected={person?.id ?? null} focus={focus} />}
+            {wijngaards && view==='groups' && <WijngaardsKin />}
+            {view === 'tree' && <Tree key={chart?.id} selected={person?.id ?? null} focus={focus} />}
             {view === 'artifacts' && <Artifacts />}
             {view === 'timeline' && <Timeline />}
             {view === 'places' && <Suspense fallback={<Spinner className="h-full" />}><Places selected={params.get('at')} onSelect={(id) => open('at', id)} /></Suspense>}
-            {view === 'summary' && <Summary />}
+            {view === 'summary' && (wijngaards ? <WijngaardsSummary/> : <Summary />)}
           </main>
         )}
 
         <div className="no-print pointer-events-none absolute inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-30 flex items-start justify-between lg:inset-x-5 lg:top-5 [&>*]:pointer-events-auto">
-          {readOnly ? <Link to="/" aria-label="Liebenberg family · Back to home" className="pill serif flex h-10 items-center px-4 text-[17px] italic">← Liebenberg family</Link> : <Menu align="left" label="Family Tree" button={({ toggle, open: o }) => (
-            <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">Family Tree<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
+          <div className="flex flex-col items-start gap-2">
+          {readOnly ? <Link to="/" aria-label={(wijngaards?'Wijngaards':'Liebenberg')+' family · Back to home'} className="pill serif flex h-10 items-center px-4 text-[17px] italic">← {wijngaards?'Wijngaards':'Liebenberg'} family</Link> : <Menu align="left" label="Family Tree" button={({ toggle, open: o }) => (
+            <button type="button" onClick={toggle} aria-expanded={o} aria-haspopup="menu" className="pill serif flex h-10 items-center gap-1.5 pr-3 pl-4 text-[17px] italic">{wijngaards?"Wijngaards":"Family Tree"}<ChevronDown className="h-3.5 w-3.5 text-muted" /></button>
           )}>
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
+            {wijngaards && <Link to="/wijngaards/public" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2"><BookOpen size={16}/>Public edition</Link>}
             {!empty && <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Update from a file</MenuItem>}
-            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(family).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
+            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(data.family,endpoint).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
           </Menu>}
+          {charts && !empty && view==='tree' && <Menu align="left" label="Family branches and groups" button={({toggle,open:o})=>(
+            <button type="button" className="pill flex h-9 max-w-[190px] items-center gap-1.5 px-3 text-[12.5px]" aria-expanded={o} onClick={toggle}>
+              {branch?chart?.title:'Branches and relatives'}<ChevronDown size={14}/>
+            </button>)}>
+            <MenuItem onClick={()=>nav(base+'/groups')}>Family groups</MenuItem>
+            <MenuItem onClick={()=>nav(base+'/groups?line=french')}>French households</MenuItem>
+            <MenuItem onClick={()=>nav(base+'/groups?line=dutch')}>Dutch registers</MenuItem>
+            {charts.map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(c.id===data.family.rootId?base:base+'?branch='+c.id)}} hint={c.id===chart?.id?'✓':''}>{c.label}</MenuItem>)}
+          </Menu>}
+          </div>
           {!empty && (
             <div className="flex gap-2">
               <button type="button" onClick={() => setSearching(true)} aria-label="Search" className="pill flex h-10 items-center gap-2 px-3 text-[12.5px] sm:px-4"><Search className="h-4 w-4" /><span className="hidden sm:inline">Search</span><kbd className="hidden font-sans text-[10.5px] text-muted sm:inline">⌘K</kbd></button>
@@ -178,7 +201,7 @@ export function Family() {
 
         {!empty && (
           <nav aria-label="Family history" className="no-print pill absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 p-1 lg:bottom-5 lg:left-5 lg:translate-x-0">
-            {VIEWS.map((v) => <NavLink key={v} to={v === 'tree' ? base : `${base}/${v}`} end className={() => clsx('flex h-9 items-center rounded-full px-2.5 text-[12.5px] sm:px-3.5 lg:h-8', view === v ? 'bg-surface-3 font-medium' : 'text-ink-2 hover:text-ink')}>{VIEW_LABELS[v]}</NavLink>)}
+            {VIEWS.map((v) => <NavLink key={v} to={(v === 'tree' ? base : base+'/'+v)+(branch?'?branch='+branch:'')} end className={() => clsx('flex h-9 items-center rounded-full px-2.5 text-[12.5px] sm:px-3.5 lg:h-8', (view === v || v==='tree' && view==='groups') ? 'bg-surface-3 font-medium' : 'text-ink-2 hover:text-ink')}>{VIEW_LABELS[v]}</NavLink>)}
           </nav>
         )}
         {person && <PersonPanel person={person} />}
@@ -193,19 +216,27 @@ export function Family() {
 
 /** Find a person, a document, or a place by name. */
 function Finder({ onClose }: { onClose: () => void }) {
-  const { base, family, openPerson, openArtifact } = useFamily();
+  const { base, family, openPerson, openArtifact, charts } = useFamily();
   const nav = useNavigate();
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
   const items = useMemo(() => {
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = (...t: (string | null | undefined)[]) => words.every((w) => t.join(' ').toLowerCase().includes(w));
+    const fold = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const words = fold(text).split(/\s+/).filter(Boolean);
+    const hit = (...t: (string | null | undefined)[]) => words.every((w) => fold(t.join(' ')).includes(w));
+    const relation = charts ? wijngaardsRelationship : relationship;
     return [
-      ...family.people.filter((p) => hit(p.name, lifespan(p), relationship(family, p))).map((p) => ({ id: p.id, icon: <Avatar person={p} size={30} />, label: p.name, hint: [relationship(family, p), lifespan(p)].filter(Boolean).join(' · '), run: () => openPerson(p.id) })),
+      ...family.people.filter(p=>charts ? hit(p.name,lifespan(p),aliases[p.id]) : hit(p.name,lifespan(p),relation(family,p))).slice(0,40).map(p=>({
+        id:p.id,icon:<Avatar person={p} size={30}/>,label:p.name,hint:[relation(family,p),lifespan(p)].filter(Boolean).join(' · '),run:()=>openPerson(p.id)
+      })),
+      ...family.chapters.filter(c=>charts && words.length && hit(c.title,c.line,c.year,plain(family,c.body))).slice(0,8).map(c=>({
+        id:'chapter-'+c.id,icon:<BookOpen className="mx-1.5 h-[18px] w-[18px] text-accent"/>,label:c.title,
+        hint:'Story · '+c.line,run:()=>nav(base+'/summary?chapter='+encodeURIComponent(c.id))
+      })),
       ...family.places.filter((p) => words.length && hit(p.name, p.region)).map((p) => ({ id: `at-${p.id}`, icon: <MapPin className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: p.name, hint: p.region, run: () => nav(`${base}/places?at=${encodeURIComponent(p.id)}`) })),
       ...family.artifacts.filter((a) => words.length && hit(a.title, a.kind, a.text, a.description, a.translation, a.source?.title, a.source?.note)).map((a) => ({ id: `a-${a.id}`, icon: <FileText className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: a.title, hint: showDate(a.date), run: () => openArtifact(a.id) })),
     ].slice(0, 40);
-  }, [base, family, text, nav, openPerson, openArtifact]);
+  }, [base, family, text, nav, openPerson, openArtifact, charts]);
   const list = useRef<HTMLUListElement>(null);
   const move = (d: number) => {
     const n = (active + d + items.length) % Math.max(1, items.length);
@@ -223,7 +254,7 @@ function Finder({ onClose }: { onClose: () => void }) {
       <div role="dialog" aria-modal aria-label="Search the family tree" className="panel w-full max-w-lg overflow-hidden rounded-3xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex h-14 items-center gap-3 border-b border-line px-5">
           <Search className="h-4 w-4 text-muted" />
-          <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0); }} placeholder="Search people, places and records" aria-label="Search" className="flex-1 bg-transparent text-[16px] outline-none"
+          <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0); }} placeholder={charts ? "Search people, chapters and records" : "Search people, places and records"} aria-label="Search" className="flex-1 bg-transparent text-[16px] outline-none"
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose();
               else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }

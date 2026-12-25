@@ -297,11 +297,50 @@ export function relationship(f: Family, p: Person): string {
   return sibling.gen === 2 ? `Great-${base}` : `${ordinal(sibling.gen - 1)} great-${base}`;
 }
 
+export function wijngaardsRelationship(f: Family, p: Person): string {
+  if (p.id === f.rootId) return 'Centre of the tree';
+  const slots = [...ancestorSlots(f, 0).values()].filter((s) => s.person);
+  const own = slots.find((s) => s.person!.id === p.id);
+  if (own) return (pathsToRoot(f,p.id).every(path=>path.some(a=>a.id!==f.rootId && a.standing==='likely')) ? 'Possible ' + ancestorName(own.gen, p.sex).toLowerCase() : ancestorName(own.gen, p.sex));
+  // a brother or sister of someone in the line
+  const sibling = slots.find(({ person: a }) => (p.fatherId && p.fatherId === a!.fatherId) || (p.motherId && p.motherId === a!.motherId));
+  if (!sibling) {
+    // A parent's sibling is the common link for a first cousin. Use the same
+    // test for a cousin of an earlier generation, such as a grandparent's cousin.
+    for(const id of [p.fatherId, p.motherId]){
+      const parent = id && f.people.find(x=>x.id===id);
+      if(!parent) continue;
+      const uncle = slots.find(({person:a,gen})=>gen>=1 && a!.id!==id &&
+        ((parent.fatherId && parent.fatherId===a!.fatherId) || (parent.motherId && parent.motherId===a!.motherId)));
+      if(!uncle)continue;
+      const up=uncle.gen-1;
+      const uncertain=p.standing==='likely'||parent.standing==='likely'||pathsToRoot(f,uncle.person!.id).every(path=>path.some(a=>a.id!==f.rootId && a.standing==='likely'));
+      const level = up===0 ? '' : up===1 ? ' once removed' : up===2 ? ' twice removed' : ' '+up+' times removed';
+      return (uncertain?'Possible first cousin':'First cousin')+level;
+    }
+    return p.standing === 'unknown' ? 'Relationship unknown' : 'Family records';
+  }
+  const pick = (m: string, w: string, either: string) => (p.sex === 'm' ? m : p.sex === 'f' ? w : either);
+  const possible=p.standing==='likely'||pathsToRoot(f,sibling.person!.id).every(path=>path.some(a=>a.id!==f.rootId && a.standing==='likely'));
+  if (sibling.gen === 0) return possible?'Possible '+pick('brother','sister','sibling'):pick('Brother', 'Sister', 'Sibling');
+  const base = pick('uncle', 'aunt', 'aunt or uncle');
+  if (sibling.gen === 1) return possible ? 'Possible '+base : base[0]!.toUpperCase() + base.slice(1);
+  if(p.id==='zuilenbaby')return 'Possible relative';
+  if(possible)
+    return 'Possible ' + (sibling.gen === 2 ? 'great-' : ordinal(sibling.gen-1)+' great-') + base;
+  return sibling.gen === 2 ? `Great-${base}` : `${ordinal(sibling.gen - 1)} great-${base}`;
+}
+
 export interface Relatives { parents: Person[]; partners: Person[]; children: Person[]; siblings: Person[] }
-export function relatives(f: Family, p: Person): Relatives {
+export function relatives(f: Family, p: Person, wijngaards = false): Relatives {
   const byId = new Map(f.people.map((x) => [x.id, x]));
   const children = f.people.filter((c) => c.fatherId === p.id || c.motherId === p.id).sort((a, b) => byDate(a.born, b.born));
   const partners = [...new Set(children.map((c) => (c.fatherId === p.id ? c.motherId : c.fatherId)).filter((i): i is string => !!i))].map((i) => byId.get(i)!);
+  if (wijngaards) for (const pair of [['stephanie','amaury'],['michel','simone'],['julesc','fr-gros'],['agatha','carel'],['jacqueline','francois'],['lg-e','lg-w'],['wv-langen','lg-c'],['vb-gerrit','vb-maria'],['nl-august','vb-horst']]) {
+    if (!pair.includes(p.id)) continue;
+    const partner = byId.get(pair.find(v=>v!==p.id)!);
+    if(partner && !partners.includes(partner)) partners.push(partner);
+  }
   return {
     parents: [p.fatherId, p.motherId].filter((i): i is string => !!i).map((i) => byId.get(i)!),
     partners,

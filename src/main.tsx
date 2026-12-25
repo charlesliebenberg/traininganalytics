@@ -23,7 +23,7 @@ const Workouts = page('Workouts', () => import('./pages/Workouts'));
 const Settings = page('Settings', () => import('./pages/Settings'));
 const TrainingReader = page('TrainingReader', () => import('./pages/TrainingReader'));
 const Start = page('Start', () => import('./pages/Start'));
-const Family = page('Family', () => import('./pages/family/Family'));
+const Family = lazy(() => import('./pages/family/Family').then(m=>({default:m.Family})));
 
 /**
  * The pages the app used to have, sent to where they live now — so bookmarks, old links and
@@ -98,8 +98,11 @@ function Root() {
                 <Route path="training" element={<TrainingReader />} />
               </Route>
               <Route path="liebenbergs/:share/:view?" element={<PageErrorBoundary resetKey="reader"><Suspense fallback={<Spinner />}><Family /></Suspense></PageErrorBoundary>} />
+              <Route path="wijngaards" element={<Navigate to="/wijngaards/public" replace />} />
+              <Route path="wijngaards/public/:view?" element={<PageErrorBoundary resetKey="wijngaards-reader"><Suspense fallback={<Spinner />}><Family key="wijngaards-reader" wijngaards published /></Suspense></PageErrorBoundary>} />
               <Route element={<AuthGate><Outlet /></AuthGate>}>
                 <Route element={<PageErrorBoundary resetKey=""><Suspense fallback={<Spinner />}><Outlet /></Suspense></PageErrorBoundary>}>
+                  <Route path="wijngaards-editor/:view?" element={<Family key="wijngaards-owner" wijngaards />} />
                   <Route path="family" element={<Family />} />
                   <Route path="family/:view" element={<Family />} />
                 </Route>
