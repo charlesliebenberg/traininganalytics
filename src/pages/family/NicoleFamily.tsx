@@ -39,6 +39,11 @@ export function NicoleFamily({ selected }: { selected: string | null }) {
           {' '}<button className="text-accent underline underline-offset-2" onClick={()=>openArtifact('garbe-wedding')}>1940 marriage announcement</button>
           {' '}pairs Jacqueline Henry with Sergeant Arnauld Garbe. Two trees list seven unnamed children.
           The link to Nicole and the earlier generations is provisional.</p>
+        {has('naomi-account') && <div className="mt-3">
+          <Link to={base+'/groups?line=garb'} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-inverse px-4 py-2 text-inverse-ink">
+            Arnold’s family and the cousins in Israel <ArrowUpRight size={15} className="shrink-0"/>
+          </Link>
+        </div>}
         <Link className={linkStyle} to={base+'/summary?chapter=garbe-henry'}>Read the La Rochelle story <ArrowUpRight size={15}/></Link>
       </div>}
       {traced && <h2 className="serif mb-3 text-2xl">Possible grandparents</h2>}
@@ -52,6 +57,7 @@ export function NicoleFamily({ selected }: { selected: string | null }) {
                 {earlier.map(x => <button key={x.id} type="button" onClick={()=>openPerson(x.id)}
                   className="serif min-h-10 border-b border-line py-1 text-[17px] leading-5 hover:text-accent hover:underline sm:text-xl">
                   {x.name}
+                  {x.otherNames?.[0] && <span className="block font-sans text-xs text-ink-2">{x.otherNames[0]}</span>}
                 </button>)}
                 <Link className={linkStyle+' justify-center text-balance pt-1.5 max-sm:min-h-12'} to={base+'?branch='+p.id}>
                   {father ? 'Explore Arnold’s line' : 'Explore Jacqueline’s line'}<ArrowUpRight size={15} className="shrink-0"/>

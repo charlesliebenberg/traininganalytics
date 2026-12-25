@@ -113,6 +113,10 @@ export function PersonPanel({ person: p }: { person: Person }) {
             <span className="flex items-center justify-between text-sm font-medium text-accent">Explore Nicole’s family <ChevronRight size={16}/></span>
             <span className="mt-1 block text-xs leading-5 text-ink-2">Parents, earlier generations, siblings and descendants</span>
           </Link>}
+        {charts && (p.id==='nicole' || p.id==='garde-f' || p.id.startsWith('ga-') || p.id.startsWith('il-')) && family.artifacts.some(a=>a.id==='naomi-account') &&
+          <Link className="mt-3 flex items-center justify-between rounded-xl border border-line-strong p-3 text-sm font-medium text-accent hover:bg-surface-2" to={base+'/groups?line=garb'}>
+            Arnold’s family and Israel <ChevronRight size={16}/>
+          </Link>}
         {p.id !== root.id && (!charts || inTree) && (
           <div className="mt-4 rounded-xl bg-[#efeee0] text-[12.5px]">
             {paths.length ? (

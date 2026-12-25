@@ -127,6 +127,7 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
 
   const { family, storedFamily } = app;
   const empty = !family.people.length;
+  const hasGarb = wijngaards && family.artifacts.some(a=>a.id==='naomi-account');
   const pick = async (f: File | undefined) => {
     if (!f) return;
     setImporting(true);
@@ -189,6 +190,7 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
               {branch?chart?.title:'Branches and relatives'}<ChevronDown size={14}/>
             </button>)}>
             <MenuItem onClick={()=>nav(base+'/groups')}>Family groups</MenuItem>
+            {hasGarb && <MenuItem onClick={()=>nav(base+'/groups?line=garb')}>Arnold’s family and Israel</MenuItem>}
             <MenuItem onClick={()=>nav(base+'/groups?line=french')}>French households</MenuItem>
             <MenuItem onClick={()=>nav(base+'/groups?line=dutch')}>Dutch registers</MenuItem>
             {charts.filter(c=>c.id==='nicole').map(c=><MenuItem key={c.id} onClick={()=>{setFocus(null);nav(base+'?branch=nicole')}} hint={branch==='nicole'?'✓':''}>{c.label}</MenuItem>)}

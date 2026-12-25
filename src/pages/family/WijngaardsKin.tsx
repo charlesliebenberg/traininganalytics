@@ -1,3 +1,4 @@
+import { GarbResearch } from './GarbResearch';
 import { Link, useSearchParams } from 'react-router-dom';
 import {useFamily, Avatar} from './context';
 import { WijngaardsResource } from './WijngaardsResource';
@@ -80,6 +81,8 @@ export function WijngaardsKin(){
   };
   const hasRecord=(id:string)=>family.artifacts.some(a=>a.id===id);
   const known=(ids:string)=>ids.split(' ').map(person).filter((p):p is Person=>!!p);
+  const garb = hasRecord('naomi-account');
+  if (garb && params.get('line')==='garb') return <GarbResearch/>;
   const french=params.get('line')==='french';
   const dutch=params.get('line')==='dutch';
   const registerName=(p:Person)=>[p.name.split(' ')[0],p.born?.slice(0,p.born.startsWith('c.')?7:4) ?? (p.died?'d. '+p.died.slice(0,4):'')].filter(Boolean).join(' · ');
@@ -112,13 +115,14 @@ export function WijngaardsKin(){
   const hasGroups=!!(french?frenchGroups:dutch?dutchGroups:familyGroups).length;
   return <section className="absolute inset-0 overflow-y-auto px-4 pb-44 pt-24">
     <h1 className="serif mb-4 text-center text-4xl">Family groups</h1>
-    <nav aria-label="Choose family groups" className="mb-6 flex justify-center gap-1">
+    <nav aria-label="Choose family groups" className="mb-6 flex flex-wrap justify-center gap-1">
       {(['family','french','dutch'] as const).map(v=>{
         const active=v===(dutch?'dutch':french?'french':'family');
         return <Link key={v} aria-current={active?'page':undefined}
           className={'rounded-full px-3 py-2 text-center text-sm '+(active?'bg-inverse text-inverse-ink':'bg-surface-2 hover:bg-surface-3')}
           to={target('/groups','line',v==='family'?'':v)}>{v==='family'?'Family groups':v==='dutch'?'Dutch registers':'French households'}</Link>
       })}
+      {garb && <Link className="rounded-full bg-surface-2 px-3 py-2 text-center text-sm hover:bg-surface-3" to={target('/groups','line','garb')}>Arnold’s family and Israel</Link>}
     </nav>
     {!hasGroups && <p className="text-center text-ink-2">There are no family groups in this section yet.</p>}
     {french && hasGroups && <div className="mx-auto mb-7 max-w-2xl text-base leading-6 text-ink-2">

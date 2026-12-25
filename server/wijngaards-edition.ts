@@ -25,7 +25,7 @@ if (!q.get("SELECT 1 FROM pragma_table_info('wijngaards_public_documents') WHERE
 // As with the Liebenberg editions, the package is bound to the exact previous
 // publication. The previous edition is public. This is not a confidentiality
 // boundary. Only approved public changes and documents belong in this file.
-export const editions = ['nicole', 'versailles', 'garbe'] as const;
+export const editions = ['nicole', 'versailles', 'garbe', 'arnold'] as const;
 
 function loadRelease(base: Family, revision: number): Release {
   const name = editions[revision - 1];
