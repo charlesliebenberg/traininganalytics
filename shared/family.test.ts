@@ -26,6 +26,14 @@ describe('family tree', () => {
     expect(s.has(6)).toBe(false);
     expect(ancestorSlots(tree(), 2).get(6)).toMatchObject({ person: null, childId: 'mum' });
   });
+  it('preserves alternate names on the same person through a backup and import', () => {
+    const f = tree();
+    const p = f.people[0]!;
+    expect(p).not.toHaveProperty('otherNames');
+    const imported = readFamily({ ...f, people: [{ ...p, otherNames: [' Addie ', 'Ada Sample', 'Addie', null] }, ...f.people.slice(1)] });
+    expect(imported.people[0]).toEqual({ ...p, otherNames: ['Addie', 'Ada Sample'] });
+    expect(readFamily(JSON.parse(JSON.stringify(imported)))).toEqual(imported);
+  });
   it('names relationships', () => {
     const f = tree();
     const rel = (id: string) => relationship(f, f.people.find((p) => p.id === id)!);
