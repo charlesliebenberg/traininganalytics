@@ -35,14 +35,46 @@ function updatedFamily(base: Family, changes: Changes) {
   return next;
 }
 
+// Replace only the relevant phrases so the two editions keep their own
+// surrounding text, citations, record links and images.
+function reviseWording(base: Family, edits: [string, string][]) {
+  const draft = structuredClone(base);
+  const revise = (text: string) => edits.reduce((s, [before, after]) => s.replaceAll(before, () => after), text);
+  for (const p of draft.people) {
+    p.story = revise(p.story);
+    p.notes = revise(p.notes);
+    for (const source of p.sources) if (source.note) source.note = revise(source.note);
+  }
+  for (const chapter of draft.chapters) chapter.body = revise(chapter.body);
+  for (const a of draft.artifacts) {
+    a.description = revise(a.description);
+    if (a.kind !== 'Family account') continue;
+    a.title = revise(a.title);
+    a.text = revise(a.text);
+    if (a.source?.note) a.source.note = revise(a.source.note);
+  }
+  const next = readFamily(draft);
+  if (!isDeepStrictEqual(next, draft)) throw new Error('Invalid family wording');
+  return next;
+}
+
 export function applyFamilyEdition() {
   try {
     return transaction(() => {
       const row = q.get<{ rev: number; data: string }>('SELECT rev, data FROM family ORDER BY rev DESC LIMIT 1');
-      if (row?.rev === 6) {
+      if (row?.rev === 6 || row?.rev === 7) {
         const published = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', LIEBENBERG_EDITION);
         if (!published) return false;
         const base = readFamily(JSON.parse(published.data));
+        if (row.rev === 7) {
+          const owner = readFamily(JSON.parse(row.data));
+          const edits = unpack<[string, string][]>('./family-career.bin', 'family-career-7-to-8', [owner, base]);
+          const next = reviseWording(owner, edits);
+          const nextPublic = reviseWording(base, edits);
+          q.run('INSERT INTO family (rev, data) VALUES (?, ?)', row.rev + 1, JSON.stringify(next));
+          q.run('UPDATE family_public SET data = ? WHERE link_hash = ?', JSON.stringify(nextPublic), LIEBENBERG_EDITION);
+          return true;
+        }
         if (base.people.length === 573) {
           // The two editions have different people and ordering. Never apply
           // changes from one edition to the other.
