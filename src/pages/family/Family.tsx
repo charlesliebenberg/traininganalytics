@@ -5,7 +5,7 @@ import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource-variable/newsreader/opsz-italic.css';
 import './family.css';
 import { Activity, BookOpen, ChevronDown, Download, FileText, MapPin, Plus, Search, Upload, UserPlus, CalendarPlus } from 'lucide-react';
-import { lifespan, relationship, wijngaardsRelationship, showDate, type Family as FamilyData } from '../../../shared/family';
+import { familyForDisplay, familyRelationships, lifespan, wijngaardsRelationship, showDate, type Family as FamilyData } from '../../../shared/family';
 import { http, queryClient, useApi } from '../../lib/api';
 import { isTyping } from '../../lib/hooks';
 import { toast } from '../../lib/toast';
@@ -72,11 +72,14 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
   }, [readOnly,endpoint]);
   const app = useMemo<FamilyApp | null>(() => {
     if (!data) return null;
-    const byId = new Map(data.family.people.map((p) => [p.id, p]));
+    // Viewing another branch never changes the stored root.
+    const family = chart?.tree ?? familyForDisplay(data.family);
+    const byId = new Map(family.people.map((p) => [p.id, p]));
     return {
       readOnly, base, endpoint,
-      // Viewer branches change the projection, never the saved family root.
-      family: chart?.tree ?? data.family, charts, reading: data.reading,
+      family, storedFamily: data.family, charts, reading: data.reading,
+      connection: charts ? (p) => ({ label: wijngaardsRelationship(family, p), path: [] }) : familyRelationships(family),
+      relationshipHeading: family.rootId ? `Relationship to ${byId.get(family.rootId)!.name}` : '',
       person: (id) => byId.get(id),
       openPerson: (id) => open('p', id),
       openArtifact: (id) => open('a', id),
@@ -120,14 +123,14 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
       </div>
     );
 
-  const { family } = app;
+  const { family, storedFamily } = app;
   const empty = !family.people.length;
   const pick = async (f: File | undefined) => {
     if (!f) return;
     setImporting(true);
     try {
-      const next = await importTree(f, data.family, endpoint);
-      if (JSON.stringify(next) === JSON.stringify(data.family)) return toast('The tree is already up to date.');
+      const next = await importTree(f, storedFamily, endpoint);
+      if (JSON.stringify(next) === JSON.stringify(storedFamily)) return toast('The tree is already up to date.');
       if (!(await save(next))) return;
       nav(base);
       const added = next.people.length - family.people.length;
@@ -175,7 +178,7 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
             <Link to="/today" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"><Activity className="h-4 w-4 text-muted" />Training Analytics</Link>
             {wijngaards && <Link to="/wijngaards/public" role="menuitem" className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] text-ink-2 hover:bg-surface-2"><BookOpen size={16}/>Public edition</Link>}
             {!empty && <MenuItem icon={<Upload />} onClick={() => file.current?.click()}>Update from a file</MenuItem>}
-            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(data.family,endpoint).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
+            {!empty && <MenuItem icon={<Download />} onClick={() => void exportTree(storedFamily, endpoint).catch((e: Error) => toast(e.message, 'error'))}>Download a backup</MenuItem>}
           </Menu>}
           {charts && !empty && view==='tree' && <Menu align="left" label="Family branches and groups" button={({toggle,open:o})=>(
             <button type="button" className="pill flex h-9 max-w-[190px] items-center gap-1.5 px-3 text-[12.5px]" aria-expanded={o} onClick={toggle}>
@@ -216,7 +219,7 @@ export function Family({wijngaards=false, published=false}: {wijngaards?: boolea
 
 /** Find a person, a document, or a place by name. */
 function Finder({ onClose }: { onClose: () => void }) {
-  const { base, family, openPerson, openArtifact, charts } = useFamily();
+  const { base, family, connection, relationshipHeading, openPerson, openArtifact, person, charts } = useFamily();
   const nav = useNavigate();
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
@@ -224,10 +227,9 @@ function Finder({ onClose }: { onClose: () => void }) {
     const fold = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     const words = fold(text).split(/\s+/).filter(Boolean);
     const hit = (...t: (string | null | undefined)[]) => words.every((w) => fold(t.join(' ')).includes(w));
-    const relation = charts ? wijngaardsRelationship : relationship;
     return [
-      ...family.people.filter(p=>charts ? hit(p.name,lifespan(p),aliases[p.id]) : hit(p.name,lifespan(p),relation(family,p))).slice(0,40).map(p=>({
-        id:p.id,icon:<Avatar person={p} size={30}/>,label:p.name,hint:[relation(family,p),lifespan(p)].filter(Boolean).join(' · '),run:()=>openPerson(p.id)
+      ...family.people.filter(p=>charts ? hit(p.name,lifespan(p),aliases[p.id]) : hit(p.name,lifespan(p),connection(p).label)).slice(0, words.length ? undefined : 40).map(p=>({
+        id:p.id,icon:<Avatar person={p} size={30}/>,label:p.name,hint:[connection(p).label,lifespan(p)].filter(Boolean).join(' · '),run:()=>openPerson(p.id)
       })),
       ...family.chapters.filter(c=>charts && words.length && hit(c.title,c.line,c.year,plain(family,c.body))).slice(0,8).map(c=>({
         id:'chapter-'+c.id,icon:<BookOpen className="mx-1.5 h-[18px] w-[18px] text-accent"/>,label:c.title,
@@ -235,8 +237,8 @@ function Finder({ onClose }: { onClose: () => void }) {
       })),
       ...family.places.filter((p) => words.length && hit(p.name, p.region)).map((p) => ({ id: `at-${p.id}`, icon: <MapPin className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: p.name, hint: p.region, run: () => nav(`${base}/places?at=${encodeURIComponent(p.id)}`) })),
       ...family.artifacts.filter((a) => words.length && hit(a.title, a.kind, a.text, a.description, a.translation, a.source?.title, a.source?.note)).map((a) => ({ id: `a-${a.id}`, icon: <FileText className="mx-1.5 h-[18px] w-[18px] text-muted" />, label: a.title, hint: showDate(a.date), run: () => openArtifact(a.id) })),
-    ].slice(0, 40);
-  }, [base, family, text, nav, openPerson, openArtifact, charts]);
+    ];
+  }, [base, family, text, nav, openPerson, openArtifact, charts, connection]);
   const list = useRef<HTMLUListElement>(null);
   const move = (d: number) => {
     const n = (active + d + items.length) % Math.max(1, items.length);
@@ -261,9 +263,12 @@ function Finder({ onClose }: { onClose: () => void }) {
               else if (e.key === 'Enter') run(active);
             }} />
         </div>
+        {!charts && items.some((item) => person(item.id)) && (
+          <p className="px-5 pt-3 text-[12px] font-medium text-muted">{relationshipHeading}</p>
+        )}
         <ul ref={list} className="max-h-[52dvh] overflow-y-auto p-2">
           {items.map((it, i) => (
-            <li key={it.id}><button type="button" onMouseMove={() => setActive(i)} onClick={() => run(i)} className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left', i === active && 'bg-surface-2')}>{it.icon}<span className="min-w-0 flex-1 truncate text-[13.5px]">{it.label}</span><span className="shrink-0 text-[12px] text-muted">{it.hint}</span></button></li>
+            <li key={it.id}><button type="button" onMouseMove={() => setActive(i)} onClick={() => run(i)} className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left', i === active && 'bg-surface-2')}>{it.icon}<span className="min-w-0 flex-1 break-words text-[13.5px]">{it.label}</span><span className="max-w-[48%] text-right text-[12px] text-muted">{it.hint}</span></button></li>
           ))}
           {!items.length && <li className="px-3 py-6 text-center text-[13px] text-muted">No results for “{text}”.</li>}
         </ul>

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
+import { familyForDisplay } from '../shared/family';
 import { db, q } from './db';
 import { LIEBENBERG_EDITION } from './family-edition';
 
@@ -11,9 +12,12 @@ const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex
 
 export const familyReader = new Hono();
 familyReader.get('/:link', (c) => {
-  const row = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', digest(c.req.param('link')));
+  const hash = digest(c.req.param('link'));
+  const row = q.get<{ data: string }>('SELECT data FROM family_public WHERE link_hash = ?', hash);
   if (!row) return c.json({ error: 'This family link is unavailable.' }, 404);
-  return c.json({ family: JSON.parse(row.data) }, 200, headers);
+  // Published snapshots are also the bases for future updates. Leave them unchanged on disk.
+  const family = JSON.parse(row.data);
+  return c.json({ family: hash === LIEBENBERG_EDITION ? familyForDisplay(family) : family }, 200, headers);
 });
 
 familyReader.get('/:link/files/:id', (c) => {

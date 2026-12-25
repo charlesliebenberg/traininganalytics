@@ -25,7 +25,12 @@ beforeAll(async () => {
   }
   q.run("INSERT INTO planned_workouts(date,sport,title,planned_duration,planned_tss) VALUES(?,'ride','private',3600,70)",day);
   q.run("INSERT INTO family (rev,data) VALUES(1,?)",JSON.stringify({title:'Private draft'}));
-  q.run("INSERT INTO family_public VALUES (?,?)",LIEBENBERG_EDITION,JSON.stringify({title:'Liebenberg',artifacts:[{image:'published'}]}));
+  q.run("INSERT INTO family_public VALUES (?,?)",LIEBENBERG_EDITION,JSON.stringify({
+    title: 'The Liebenberg Family',
+    rootId: 'family-root',
+    people: [{id:'family-root',name:'Liebenberg & Roux',sources:[]}],
+    artifacts: [{image:'published'}],
+  }));
   q.run("INSERT INTO family_public VALUES (?,?)",createHash('sha256').update('a'.repeat(40)).digest('hex'),JSON.stringify({title:'Existing link'}));
   for (const id of ['published','private']) q.run("INSERT INTO family_files(id,type,data) VALUES(?,'image/png',?)",id,new Uint8Array([1]));
 });
@@ -43,7 +48,12 @@ describe('password-free tiles', () => {
   });
   it('pins the public tree and image lookup to the published edition', async () => {
     const read = async (id:string) => (await app.request('/api/family-reader/'+id)).json();
-    expect(await read('public')).toMatchObject({family:{title:'Liebenberg'}});
+    expect(await read('public')).toEqual({family:{
+      title: 'The Liebenberg Family',
+      rootId: 'family-root',
+      people: [{id:'family-root',name:'Charles Liebenberg',sources:[]}],
+      artifacts: [{image:'published'}],
+    }});
     expect(await read('a'.repeat(40))).toMatchObject({family:{title:'Existing link'}});
     expect((await app.request('/api/family-reader/public/files/published')).status).toBe(200);
     expect((await app.request('/api/family-reader/public/files/private')).status).toBe(404);

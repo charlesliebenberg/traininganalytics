@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import { Calendar, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
-import { byDate, relationship, showDate, yearOf, type FamilyEvent, type Person, type Place } from '../../../shared/family';
+import { byDate, showDate, yearOf, type FamilyEvent, type Person, type Place } from '../../../shared/family';
 import { Menu, MenuItem } from '../../components/ui';
 import worldUrl from '../../assets/world-50m.json?url';
 import { Avatar, Controls, ZoomPill, useFamily } from './context';
@@ -133,7 +133,7 @@ export function Places({ selected, onSelect }: { selected: string | null; onSele
 }
 
 function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEvent[]; onClose: () => void }) {
-  const { family, person, openPerson } = useFamily();
+  const { connection, relationshipHeading, person, openPerson } = useFamily();
   const [filter, setFilter] = useState('');
   const by = new Map<string, FamilyEvent[]>();
   for (const e of [...events].sort((a, b) => byDate(a.date, b.date))) for (const id of e.personIds) by.set(id, [...(by.get(id) ?? []), e]);
@@ -148,13 +148,14 @@ function PlacePanel({ place, events, onClose }: { place: Place; events: FamilyEv
         <p className="mt-1.5 text-[13px]">{[place.region, years.length && (Math.min(...years) === Math.max(...years) ? years[0] : `${Math.min(...years)} – ${Math.max(...years)}`)].filter(Boolean).join(' · ')}</p>
         <p className="text-[12px] text-muted">{by.size} {by.size === 1 ? 'person' : 'people'} · {events.length} event{events.length === 1 ? '' : 's'}</p>
         <h3 className="serif mt-6 text-[19px]">People and events</h3>
+        <p className="mt-1 text-[12px] text-muted">{relationshipHeading}</p>
         <label className="mt-2 flex h-9 items-center gap-2 rounded-xl bg-surface-2 px-3 text-muted"><Search className="h-4 w-4" /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search by name, year or event" aria-label="Search by name, year or event" className="w-full bg-transparent text-[13px] text-ink outline-none max-md:text-[16px]" /></label>
         <ul className="mt-2 divide-y divide-line">
           {rows.map(({ p, list }) => (
             <li key={p.id} className="py-3.5">
               <button type="button" onClick={() => openPerson(p.id)} className="flex w-full items-center gap-3 text-left">
                 <Avatar person={p} size={34} />
-                <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{p.name}</span><span className="block text-[12px] text-muted">{relationship(family, p)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{p.name}</span><span className="block text-[12px] text-muted">{connection(p).label}</span></span>
                 <ChevronRight className="h-4 w-4 text-muted" />
               </button>
               {list.map((e) => <p key={e.id} className="mt-2 pl-[46px] text-[12.5px]">{[showDate(e.date), e.title].filter(Boolean).join(' · ')}</p>)}

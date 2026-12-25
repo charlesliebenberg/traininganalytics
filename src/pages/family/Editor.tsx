@@ -68,8 +68,8 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
 }
 
 function PersonForm({ editing }: { editing: Extract<Editing, { kind: 'person' }> }) {
-  const { family, person, change, openPerson } = useFamily();
-  const old = editing.id ? person(editing.id) : undefined;
+  const { family, storedFamily, person, change, openPerson } = useFamily();
+  const old = editing.id ? storedFamily.people.find((p) => p.id === editing.id) : undefined;
   const child = editing.child && person(editing.child.id);
   const [p, setP] = useState<Person>(() => old ? structuredClone(old) : { id: newId(), name: '', sex: editing.child ? (editing.child.as === 'fatherId' ? 'm' : 'f') : null, born: null, died: null, fatherId: null, motherId: null, standing: 'family', story: '', notes: '', sources: [] });
   const [childOf, setChildOf] = useState('');

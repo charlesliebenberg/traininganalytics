@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Layers, Network } from 'lucide-react';
-import { ancestorSlots, generationOf, lifespan, type Slot } from '../../../shared/family';
+import { ancestorName, ancestorSlots, generationOf, lifespan, type Slot } from '../../../shared/family';
 import { Menu, MenuItem } from '../../components/ui';
 import { Avatar, Controls, ZoomPill, useFamily } from './context';
 import { fit, usePanZoom, type View } from './panzoom';
@@ -100,7 +100,9 @@ const FanLabel = memo(function FanLabel({ w }: { w: Wedge }) {
     );
   }
   const years = person ? lifespan(person) : '';
-  const { lines, size } = setName(name, w.r1 - w.r0 - 24, (w.a1 - w.a0) * w.r0 - 8, FONT[gen] ?? 18);
+  // Narrow, distant slots still need a label when zoomed into the outer rings.
+  const room = (w.a1 - w.a0) * w.r0;
+  const { lines, size } = setName(name, w.r1 - w.r0 - 24, Math.max(room * 0.75, room - 8), FONT[gen] ?? 18);
   const turn = (mid * 180) / Math.PI + (mid < 0 ? 90 : -90);
   const small = size * 0.62;
   const height = lines.length * size * 1.1 + (years ? small * 1.35 : 0);
@@ -144,12 +146,12 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
   const deepest = Math.max(0, ...[...slots.values()].map((s) => s.gen));
   const [gens, setGens] = useState<number | null>(null);
   const [kind, setKind] = useState<'fan' | 'pedigree'>('fan');
-  const shown = Math.min(gens ?? (charts ? (window.innerWidth < 640 ? 3 : 6) : OPENS), deepest);
+  const shown = Math.min(gens ?? (window.innerWidth < 640 ? 3 : charts ? 6 : OPENS), deepest);
   const visible = useMemo(() => new Map([...slots].filter(([, s]) => s.gen <= shown)), [slots, shown]);
   const wedges = useMemo(() => (kind === 'fan' ? fan(visible) : []), [visible, kind]);
   const cards = useMemo(() => (kind === 'pedigree' ? pedigree(visible) : []), [visible, kind]);
   const shapes: Shape[] = kind === 'fan' ? wedges : cards;
-  const { ref, el, view, zoomBy, flyTo } = usePanZoom(0.08, 4);
+  const { ref, el, view, zoomBy, flyTo } = usePanZoom(0.005, 4);
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
 
   const box = useMemo<Box>(() => {
@@ -163,7 +165,9 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
         const [x, y] = at(w.r1, a);
         [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
       }
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    // Keep the centre person on the midline even when one side reaches further.
+    const halfWidth = Math.max(-x0, x1);
+    return { x: -halfWidth, y: y0, w: 2 * halfWidth, h: y1 - y0 };
   }, [kind, cards, wedges, shown]);
 
   const whole = (): View | null => el && fit(el, box, 1.1);
@@ -181,14 +185,23 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
   const done = useRef(0);
   useEffect(() => {
     if (!el || !focus || done.current === focus.n) return;
-    if (shown < deepest && ![...visible.values()].some((s) => s.person?.id === focus.id)) return setGens(deepest);
     const shape = shapes.find((s) => s.slot.person?.id === focus.id);
-    if (!shape) return;
+    if (!shape) {
+      const generation = Math.min(...[...slots.values()].filter(s => s.person?.id === focus.id).map(s => s.gen));
+      if (Number.isFinite(generation) && generation > shown) setGens(generation);
+      return;
+    }
+    // A pedigree card stays legible when the corresponding fan wedge is too thin.
+    const wedge = wedges.find(w => w.slot === shape.slot);
+    if (wedge && shape.slot.gen > 2 && (wedge.a1 - wedge.a0) * wedge.r0 < 34) {
+      setKind('pedigree');
+      return;
+    }
     done.current = focus.n;
     const wide = el.clientWidth >= 768;
     const k = (kind === 'fan' && shape.slot.gen <= 2 ? 0.7 : 1.1) * (wide ? 1 : 0.7);
     flyTo({ k, x: (wide ? (el.clientWidth - 420) / 2 : el.clientWidth / 2) - shape.cx * k, y: el.clientHeight * (wide ? 0.5 : 0.17) - shape.cy * k }, 900);
-  }, [focus, el, shapes, visible, shown, deepest, kind, flyTo]);
+  }, [focus, el, shapes, slots, shown, wedges, kind, flyTo]);
 
   const line = useMemo(() => {
     const out = new Set<number>();
@@ -212,11 +225,18 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
     onPointerMove: (e: React.PointerEvent) => {
       if (e.pointerType !== 'mouse' || !el) return;
       const r = el.getBoundingClientRect();
-      setHover({ x: e.clientX - r.left, y: e.clientY - r.top, text: label(s) });
+      const text = s.person && s.gen > 0
+        ? `${label(s)} · ${ancestorName(s.gen, s.person.sex)} of ${slots.get(1)!.person!.name}`
+        : label(s);
+      setHover({ x: e.clientX - r.left, y: e.clientY - r.top, text });
     },
     onPointerLeave: () => setHover(null),
   });
   const root = slots.get(1)!.person!;
+  const rootName = charts && root.id === 'leontine' ? 'Léontine Wijngaards'
+    : charts && root.id === 'java-john' ? 'John Wijngaards' : root.name;
+  // At overview scale the full name is too small to read inside the centre circle.
+  const overview = view.k < 0.72;
 
   const drawing = useMemo(
     () =>
@@ -236,15 +256,6 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
               <FanLabel w={w} />
             </g>
           ))}
-          <g {...slotProps(slots.get(1)!)}>
-            <circle r={114} fill="#fff" />
-            <foreignObject x={-105} y={-78} width={210} height={170} style={{ pointerEvents: 'none' }}>
-              <div className="flex flex-col items-center gap-2 text-center">
-                <Avatar person={root} size={84} />
-                <div className="serif px-3 text-[19px] leading-[20px]">{charts && root.id==='leontine'?'Léontine Wijngaards':charts && root.id==='java-john'?'John Wijngaards':root.name}</div>
-              </div>
-            </foreignObject>
-          </g>
         </>
       ) : (
         cards.map((c) => {
@@ -274,8 +285,29 @@ export function Tree({ selected, focus }: { selected: string | null; focus: { id
   return (
     <>
       <div ref={ref} className="absolute inset-0 cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing">
-        <svg className="h-full w-full" role="group" aria-label={`Ancestors of ${root.name}`}>
-          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>{drawing}</g>
+        <svg className="h-full w-full" role="group" aria-label={`Ancestors of ${rootName}`}>
+          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+            {drawing}
+            {kind === 'fan' && (
+              <g {...slotProps(slots.get(1)!)}>
+                <circle r={114} fill="#fff" />
+                <foreignObject x={-105} y={-85} width={210} height={170} style={{ pointerEvents: 'none' }}>
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                    <Avatar person={root} size={overview ? 154 : 84} />
+                    {!overview && <div className="serif px-3 text-[20px] leading-[21px]">{rootName}</div>}
+                  </div>
+                </foreignObject>
+                {overview && (
+                  <g transform={`translate(0 114) scale(${1 / view.k})`}>
+                    <rect x={-20} y={-3} width={40} height={40} fill="transparent" />
+                    <text className="serif" textAnchor="middle" fill="currentColor" y={30} fontSize={19}>
+                      {rootName}
+                    </text>
+                  </g>
+                )}
+              </g>
+            )}
+          </g>
         </svg>
         {hover && (
           <div className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-full bg-[#1d1e1a] px-3 py-1 text-[12px] whitespace-nowrap text-white" style={{ left: hover.x, top: hover.y - 38 }}>
