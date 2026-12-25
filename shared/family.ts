@@ -282,19 +282,97 @@ export function pathsToRoot(f: Family, id: string): Person[][] {
   return out;
 }
 
+/** Keep the original record (including the owner's full name) intact for edits and backups. */
+export function familyForDisplay(f: Family): Family {
+  if (f.title !== 'The Liebenberg Family' || (f.rootId !== 'family-root' && f.rootId !== 'charles')) return f;
+  const root = f.people.find((p) => p.id === f.rootId);
+  if (!root || root.name === 'Charles Liebenberg') return f;
+  if (root.name !== 'Liebenberg & Roux' && !/^Charles .+ Liebenberg$/.test(root.name)) return f;
+  return { ...f, people: f.people.map((p) => p === root ? { ...p, name: 'Charles Liebenberg' } : p) };
+}
+
+export interface Connection {
+  label: string;
+  /** One short path from the person to the centre, including both endpoints. */
+  path: Person[];
+}
+
+function collateralName(up: number, down: number, sex: Sex): string {
+  const pick = (m: string, w: string, either: string) => sex === 'm' ? m : sex === 'f' ? w : either;
+  if (up >= 2 && down >= 2) {
+    const removed = Math.abs(up - down);
+    const suffix = ['', ' once removed', ' twice removed'][removed] ?? ` ${removed} times removed`;
+    return `${ordinal(Math.min(up, down) - 1)} cousin${suffix}`;
+  }
+  if (up === 1 && down === 1) return pick('Brother', 'Sister', 'Sibling');
+  const base = up === 0 ? pick('son', 'daughter', 'child') :
+    up === 1 ? pick('nephew', 'niece', 'niece or nephew') : pick('uncle', 'aunt', 'aunt or uncle');
+  const greats = Math.max(up, down) - 3;
+  const kin = up === 0 && down >= 2 ? 'grand' + base : base;
+  if (greats < 0) return kin[0]!.toUpperCase() + kin.slice(1);
+  return greats === 0 ? `Great-${kin}` : `${ordinal(greats + 1)} great-${kin}`;
+}
+
+/** Index once for the chart, search results and profiles. Prefer direct descent even when
+ * a second branch provides a shortcut. Keep other connections separate from lines of descent. */
+export function familyRelationships(f: Family) {
+  const byId = new Map(f.people.map((p) => [p.id, p]));
+  const root = f.rootId && byId.get(f.rootId);
+  const connections = new Map<string, Connection>();
+  const children = new Map<string, Person[]>();
+  for (const p of f.people) {
+    for (const parent of [p.fatherId, p.motherId]) {
+      if (!parent) continue;
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(p);
+    }
+  }
+
+  // First follow parents only. Each person is visited in order of distance from the centre.
+  const queue: Person[] = [];
+  if (root) {
+    queue.push(root);
+    connections.set(root.id, { label: root.name === 'Charles Liebenberg' ? 'Tree centre' : 'You', path: [root] });
+  }
+  for (const p of queue) {
+    const { path } = connections.get(p.id)!;
+    for (const id of [p.fatherId, p.motherId]) {
+      const parent = id && byId.get(id);
+      if (!parent || connections.has(parent.id)) continue;
+      connections.set(parent.id, { label: ancestorName(path.length, parent.sex), path: [parent, ...path] });
+      queue.push(parent);
+    }
+  }
+
+  // Step out from the direct line to siblings, aunts, uncles and cousins.
+  const direct = new Set(connections.keys());
+  const paths = queue.map((p) => {
+    const { path } = connections.get(p.id)!;
+    return { path, up: path.length - 1, down: 0 };
+  });
+  for (const { path, up, down } of paths) {
+    for (const child of children.get(path[0]!.id) ?? []) {
+      const prior = connections.get(child.id);
+      if (direct.has(child.id) || (prior && prior.path.length <= path.length + 1)) continue;
+      const next = [child, ...path];
+      connections.set(child.id, { label: collateralName(up, down + 1, child.sex), path: next });
+      paths.push({ path: next, up, down: down + 1 });
+    }
+  }
+
+  // Co-parents and their relatives can be linked without assuming marriage or shared ancestry.
+  for (const { path } of connections.values()) {
+    const p = path[0]!;
+    for (const x of [byId.get(p.fatherId ?? ''), byId.get(p.motherId ?? ''), ...(children.get(p.id) ?? [])]) {
+      if (!x || connections.has(x.id)) continue;
+      connections.set(x.id, { label: 'Family connection', path: [x, ...path] });
+    }
+  }
+  return (p: Person): Connection => connections.get(p.id) ?? { label: 'Relationship unknown', path: [] };
+}
+
 export function relationship(f: Family, p: Person): string {
-  if (p.id === f.rootId) return p.id === 'family-root' ? 'Family tree' : 'You';
-  const slots = [...ancestorSlots(f, 0).values()].filter((s) => s.person);
-  const own = slots.find((s) => s.person!.id === p.id);
-  if (own) return ancestorName(own.gen, p.sex);
-  // a brother or sister of someone in the line
-  const sibling = slots.find(({ person: a }) => (p.fatherId && p.fatherId === a!.fatherId) || (p.motherId && p.motherId === a!.motherId));
-  if (!sibling) return 'Relative';
-  const pick = (m: string, w: string, either: string) => (p.sex === 'm' ? m : p.sex === 'f' ? w : either);
-  if (sibling.gen === 0) return pick('Brother', 'Sister', 'Sibling');
-  const base = pick('uncle', 'aunt', 'aunt or uncle');
-  if (sibling.gen === 1) return base[0]!.toUpperCase() + base.slice(1);
-  return sibling.gen === 2 ? `Great-${base}` : `${ordinal(sibling.gen - 1)} great-${base}`;
+  return familyRelationships(familyForDisplay(f))(p).label;
 }
 
 export function wijngaardsRelationship(f: Family, p: Person): string {

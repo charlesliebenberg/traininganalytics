@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorName, ancestorSlots, byDate, initials, lifespan, pathsToRoot, mergeFamily, readFamily, relationship, relatives, showDate } from './family';
+import { familyForDisplay, familyRelationships, ancestorName, ancestorSlots, byDate, initials, lifespan, pathsToRoot, mergeFamily, readFamily, relationship, relatives, showDate } from './family';
 
 // an invented family
 const tree = () =>
@@ -34,6 +34,12 @@ describe('family tree', () => {
     expect(ancestorName(13, 'f')).toBe('11th great-grandmother');
     expect(pathsToRoot(f, 'ggm').map((l) => l.map((p) => p.id))).toEqual([['ggm', 'gf', 'dad', 'me']]);
     expect(relatives(f, f.people[1]!)).toMatchObject({ partners: [{ id: 'mum' }], children: [{ id: 'me' }], siblings: [{ id: 'unc' }] });
+  });
+  it('counts descendants from the selected root', () => {
+    const f = tree();
+    const child = f.people[0]!;
+    expect(relationship({ ...f, rootId: 'gf' }, child)).toBe('Granddaughter');
+    expect(relationship({ ...f, rootId: 'ggm' }, child)).toBe('Great-granddaughter');
   });
   it('shows dates as precisely as they are known', () => {
     expect(['1910-10-11', '1910-10', 'c. 1854', null].map(showDate)).toEqual(['11 Oct 1910', 'Oct 1910', 'c. 1854', '']);
@@ -83,5 +89,45 @@ describe('family tree', () => {
     const plain = mergeFamily(mine, theirs, null);
     expect(plain.people[0]).toMatchObject({ name: 'A renamed', story: 'old', fatherId: 'c' });
     expect(plain.people.map((p) => p.id)).toEqual(['a', 'b', 'c', 'gone', 'own']);
+  });
+});
+
+describe('named family centre', () => {
+  it.each(['family-root', 'charles'])('keeps the saved %s record separate from the display name', (rootId) => {
+    const name = rootId === 'charles' ? 'Charles Example Liebenberg' : 'Liebenberg & Roux';
+    const original = readFamily({ title: 'The Liebenberg Family', rootId, people: [
+      { id: rootId, name, motherId: 'mum' }, { id: 'mum', name: 'Example', sex: 'f' },
+    ] });
+    const display = familyForDisplay(original);
+    expect(display.rootId).toBe(rootId);
+    expect(ancestorSlots(display).get(1)?.person?.name).toBe('Charles Liebenberg');
+    expect(relationship(original, original.people[0]!)).toBe('Tree centre');
+    expect(pathsToRoot(display, 'mum')[0]!.at(-1)?.name).toBe('Charles Liebenberg');
+    expect(original.people[0]!.name).toBe(name);
+    expect(familyForDisplay(display)).toBe(display);
+    const other = { ...original, title: 'Another family' };
+    expect(familyForDisplay(other)).toBe(other);
+  });
+
+  it('distinguishes cousins, co-parents and missing connections', () => {
+    const f = readFamily({ ...tree(), people: [
+      ...tree().people,
+      { id: 'cousin', name: 'Cousin', fatherId: 'unc', motherId: 'partner' },
+      { id: 'partner', name: 'Co-parent' },
+      { id: 'other', name: 'Unlinked' },
+    ] });
+    const connection = familyRelationships(f);
+    const get = (id: string) => connection(f.people.find((p) => p.id === id)!);
+    expect(get('cousin').label).toBe('1st cousin');
+    expect(get('cousin').path.map((x) => x.id)).toEqual(['cousin', 'unc', 'gf', 'dad', 'me']);
+    expect(get('partner').label).toBe('Family connection');
+    expect(get('other')).toEqual({ label: 'Relationship unknown', path: [] });
+  });
+
+  it('uses the nearer generation for the label while keeping both lines of descent', () => {
+    const f = tree();
+    f.people.find((p) => p.id === 'mum')!.motherId = 'ggm';
+    expect(pathsToRoot(f, 'ggm')).toHaveLength(2);
+    expect(relationship(f, f.people.find((p) => p.id === 'ggm')!)).toBe('Grandmother');
   });
 });

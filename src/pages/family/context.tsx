@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { initials, type Artifact, type Family, type FamilyEvent, type Person } from '../../../shared/family';
+import { initials, type Artifact, type Connection, type Family, type FamilyEvent, type Person } from '../../../shared/family';
 import { apiUrl } from '../../lib/api';
 
 export type Editing = { kind: 'person'; id: string | null; child?: { id: string; as: 'fatherId' | 'motherId' } } | { kind: 'event'; id: string | null; personId?: string } | { kind: 'artifact'; id: string | null; personId?: string };
@@ -13,6 +13,9 @@ export interface FamilyApp {
   base: string;
   endpoint: string;
   family: Family;
+  storedFamily: Family;
+  connection: (p: Person) => Connection;
+  relationshipHeading: string;
   person: (id: string) => Person | undefined;
   openPerson: (id: string | null) => void;
   openArtifact: (id: string | null) => void;
